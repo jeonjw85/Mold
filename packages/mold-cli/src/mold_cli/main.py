@@ -599,7 +599,7 @@ def build_cmd(
     backend: Annotated[
         Literal["pytorch_local", "mlx_local"], typer.Option("--backend", "-b")
     ] = "pytorch_local",
-    gguf: Annotated[Literal["f16", "f32", "none"], typer.Option("--gguf")] = "f16",
+    gguf: Annotated[Literal["f16", "f32", "q8_0", "none"], typer.Option("--gguf")] = "f16",
 ) -> None:
     """Run an end-to-end from-scratch LLM build (Tokenizer -> Shards -> Pretrain -> Export)."""
     from mold_runtime import PretrainRunConfig, TrainStepEvent, run_e2e_build
@@ -700,13 +700,40 @@ def generate_cmd(
         console.print(tbl)
 
 
+@app.command("run")
+@_cli_guard
+def run_pipeline_cmd(
+    project_yaml: Annotated[Path, typer.Argument(help="Path to mold.yaml project file")],
+    work_dir: Annotated[Path | None, typer.Option("--work-dir", "-o")] = None,
+    max_steps: Annotated[
+        int | None, typer.Option("--max-steps", "-s", help="Override step count for train stages")
+    ] = None,
+    device: Annotated[Literal["auto", "cuda", "mps", "cpu"], typer.Option("--device")] = "auto",
+) -> None:
+    """Execute the declarative stage pipeline defined in `mold.yaml`."""
+    from mold_runtime import run_project_pipeline
+
+    res = run_project_pipeline(
+        project_yaml, work_dir=work_dir, max_steps_override=max_steps, device=device
+    )
+    console.print(
+        Panel.fit(
+            f"[bold green]Pipeline Complete: '{res.project}'[/bold green]\n"
+            f"  Stages:     {' -> '.join(res.executed_stages)}\n"
+            f"  Checkpoint: {res.active_checkpoint}\n"
+            f"  Exports:    {len(res.exports)} artifact(s) in {res.work_dir}",
+            title="Mold Project Pipeline",
+        )
+    )
+
+
 @app.command("export")
 @_cli_guard
 def export_cmd(
     checkpoint_dir: Annotated[Path, typer.Argument(help="Trained checkpoint directory")],
     out: Annotated[Path, typer.Option("--out", "-o")] = Path("./exports"),
     fmt: Annotated[
-        Literal["safetensors", "gguf_f16", "gguf_f32"], typer.Option("--format", "-f")
+        Literal["safetensors", "gguf_f16", "gguf_f32", "gguf_q8_0"], typer.Option("--format", "-f")
     ] = "gguf_f16",
 ) -> None:
     """Export a trained checkpoint to a Safetensors bundle or GGUF v3 binary."""
@@ -715,7 +742,7 @@ def export_cmd(
     if fmt == "safetensors":
         art = export_safetensors_bundle(checkpoint_dir, out)
     else:
-        dtype: Literal["f16", "f32"] = "f16" if fmt == "gguf_f16" else "f32"
+        dtype: Literal["f16", "f32", "q8_0"] = fmt.removeprefix("gguf_")  # type: ignore[assignment]
         target_file = out if out.suffix == ".gguf" else out / f"model-{dtype}.gguf"
         art = export_gguf(checkpoint_dir, target_file, dtype=dtype)
     console.print(

@@ -15,6 +15,7 @@ PAD_TOKEN = "<|pad|>"
 BOS_TOKEN = "<|bos|>"
 EOS_TOKEN = "<|eos|>"
 UNK_TOKEN = "<|unk|>"
+MIN_BPE_VOCAB_SIZE = 260  # 256 ByteLevel alphabet + 4 special tokens
 
 
 class TokenizerManifest(BaseModel):
@@ -91,6 +92,11 @@ def train_bpe_tokenizer(
     min_frequency: int = 2,
 ) -> tuple[Tokenizer, TokenizerManifest]:
     """Train a Byte-Level BPE tokenizer and save `tokenizer.json` + `manifest.json`."""
+    if vocab_size < MIN_BPE_VOCAB_SIZE:
+        raise ValueError(
+            f"Byte-Level BPE vocab_size ({vocab_size}) must be at least "
+            f"{MIN_BPE_VOCAB_SIZE} (256 byte symbols + special tokens)."
+        )
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
 

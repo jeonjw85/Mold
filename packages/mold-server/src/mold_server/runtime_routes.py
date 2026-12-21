@@ -123,7 +123,7 @@ class PlaygroundGenerateRequest(BaseModel):
 
 class ExportRequest(BaseModel):
     checkpoint_dir: str
-    format: Literal["safetensors", "gguf_f16", "gguf_f32"] = "gguf_f16"
+    format: Literal["safetensors", "gguf_f16", "gguf_f32", "gguf_q8_0"] = "gguf_f16"
 
 
 class ImportHfRequest(BaseModel):
@@ -457,7 +457,7 @@ def register_runtime_routes(app: FastAPI, runs_dir: Path) -> RuntimeManager:
         out_root = ckpt.parent / "exports"
         if req.format == "safetensors":
             return export_safetensors_bundle(ckpt, out_root / "safetensors")
-        dtype: Literal["f16", "f32"] = "f16" if req.format == "gguf_f16" else "f32"
+        dtype: Literal["f16", "f32", "q8_0"] = req.format.removeprefix("gguf_")  # type: ignore[assignment]
         return export_gguf(ckpt, out_root / f"model-{dtype}.gguf", dtype=dtype)
 
     @app.post("/api/import-hf", response_model=PretrainedImportResult)

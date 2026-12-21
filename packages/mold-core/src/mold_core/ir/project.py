@@ -104,7 +104,7 @@ class GrpoStageConfig(BaseModel):
 
 class ExportStageConfig(BaseModel):
     stage: Literal["export"] = "export"
-    targets: list[Literal["safetensors", "gguf_f16", "gguf_q8_0", "gguf_q4_k_m"]] = Field(
+    targets: list[Literal["safetensors", "gguf_f16", "gguf_f32", "gguf_q8_0"]] = Field(
         default_factory=lambda: ["safetensors"]
     )
     output: str = "./exports"

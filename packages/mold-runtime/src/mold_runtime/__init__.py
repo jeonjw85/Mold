@@ -47,6 +47,7 @@ from mold_runtime.lora import (
     LoRALinear,
     LoraSummary,
     inject_lora,
+    load_lora_adapter,
     merge_lora,
     save_lora_adapter,
 )
@@ -56,7 +57,12 @@ from mold_runtime.mlx_backend import (
     mlx_available,
     run_mlx_pretrain,
 )
-from mold_runtime.pipeline import BuildResult, run_e2e_build
+from mold_runtime.pipeline import (
+    BuildResult,
+    ProjectPipelineResult,
+    run_e2e_build,
+    run_project_pipeline,
+)
 from mold_runtime.playground import (
     GeneratedTokenStats,
     GenerationResult,
@@ -79,6 +85,7 @@ from mold_runtime.pretrained import (
     import_hf_config,
 )
 from mold_runtime.tokenizer import (
+    MIN_BPE_VOCAB_SIZE,
     TokenizeInspection,
     TokenizerManifest,
     TokenPiece,
@@ -114,6 +121,7 @@ __all__ = [
     "LoRALinear",
     "LoraConfig",
     "LoraSummary",
+    "MIN_BPE_VOCAB_SIZE",
     "McqItem",
     "McqItemResult",
     "MemmapTokenDataset",
@@ -121,6 +129,7 @@ __all__ = [
     "PostTrainStepMetric",
     "PretrainRunConfig",
     "PretrainedImportResult",
+    "ProjectPipelineResult",
     "RegressionComparison",
     "SftExample",
     "ShardManifest",
@@ -157,6 +166,7 @@ __all__ = [
     "iter_corpus_texts",
     "list_checkpoints",
     "list_collected_datasets",
+    "load_lora_adapter",
     "load_shard_manifest",
     "load_tokenizer",
     "merge_lora",
@@ -166,6 +176,7 @@ __all__ = [
     "run_dpo",
     "run_e2e_build",
     "run_grpo",
+    "run_project_pipeline",
     "run_mlx_pretrain",
     "run_pretrain",
     "run_sft",
