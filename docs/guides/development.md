@@ -62,11 +62,11 @@ Release bundles are written under `src-tauri/target/release/bundle/` (`.app`, `.
 
 `.github/workflows/ci.yml` runs three jobs:
 
-- Python: `ruff check packages tests` and `uv run pytest -v` on Ubuntu and macOS
+- Python: `ruff check packages tests` and `uv run pytest -v` on Ubuntu, macOS, and Windows
 - Studio frontend: `pnpm install --frozen-lockfile && pnpm build`
-- Tauri desktop check: frontend build plus `cargo check` on macOS
+- Tauri desktop check: frontend build plus `cargo check` on macOS and Windows
 
-`.github/workflows/release.yml` runs on `v*` tags. It builds the Python wheels/sdists and the macOS Tauri app, then creates or updates the GitHub Release with the DMG, zipped `.app`, packages, and `SHA256SUMS.txt`.
+`.github/workflows/release.yml` runs on `v*` tags. It builds the Python wheels/sdists, the macOS Tauri app, and the Windows NSIS installer, then creates or updates the GitHub Release with the DMG, zipped `.app`, Windows `.exe`, packages, and `SHA256SUMS.txt`.
 
 ```bash
 # Example: trigger a release build
