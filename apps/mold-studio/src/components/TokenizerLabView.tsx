@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Loader2, Play, Scissors, Sparkles } from "lucide-react";
 import { api } from "../api";
 import type { TokenizeInspection, TokenizerManifest } from "../types";
@@ -38,6 +38,12 @@ export function TokenizerLabView() {
   const [inspection, setInspection] = useState<TokenizeInspection | null>(null);
   const [inspecting, setInspecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const inspectSeqRef = useRef(0);
+  const hasManifestRef = useRef(false);
+
+  useEffect(() => {
+    hasManifestRef.current = manifest !== null;
+  }, [manifest]);
 
   useEffect(() => {
     api
@@ -48,25 +54,45 @@ export function TokenizerLabView() {
       .catch(() => {});
   }, []);
 
+  const manifestSha = manifest?.sha256 ?? null;
+
   useEffect(() => {
+    const seq = ++inspectSeqRef.current;
     const timer = window.setTimeout(async () => {
       if (!inspectText.trim()) {
-        setInspection(null);
+        if (seq === inspectSeqRef.current) {
+          setInspection(null);
+          setInspecting(false);
+        }
         return;
       }
       setInspecting(true);
       try {
         const res = await api.tokenizerInspect(inspectText);
+        if (seq !== inspectSeqRef.current) return;
         setInspection(res);
         setError(null);
+        // Sync manifest if first inspect triggered backend starter-tokenizer auto-training
+        if (!hasManifestRef.current) {
+          api
+            .tokenizerStatus()
+            .then((st) => {
+              if (st.manifest) setManifest(st.manifest);
+            })
+            .catch(() => {});
+        }
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        if (seq === inspectSeqRef.current) {
+          setError(err instanceof Error ? err.message : String(err));
+        }
       } finally {
-        setInspecting(false);
+        if (seq === inspectSeqRef.current) {
+          setInspecting(false);
+        }
       }
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [inspectText, manifest]);
+  }, [inspectText, manifestSha]);
 
   const handleTrain = async () => {
     setTraining(true);

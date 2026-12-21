@@ -230,6 +230,16 @@ def create_app(
             ) from exc
         return {"saved": True, "arch_file": str(saved)}
 
+    @app.post("/api/spec/validate", response_model=ArchitectureSpec)
+    def api_validate_spec(payload: dict[str, Any]) -> ArchitectureSpec:
+        try:
+            return ArchitectureSpec.model_validate(payload)
+        except ValidationError as exc:
+            details = "; ".join(
+                f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}" for err in exc.errors()
+            )
+            raise HTTPException(status_code=422, detail=details or str(exc)) from exc
+
     @app.post("/api/analyze", response_model=AnalysisReport)
     def api_analyze(req: AnalyzeRequest) -> AnalysisReport:
         return analyze(req.spec, req.sim)

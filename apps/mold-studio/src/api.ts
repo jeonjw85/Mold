@@ -118,6 +118,12 @@ export const api = {
       body: JSON.stringify({ spec }),
     }),
 
+  validateSpec: (raw: unknown) =>
+    requestJson<ArchitectureSpec>("/api/spec/validate", {
+      method: "POST",
+      body: JSON.stringify(raw),
+    }),
+
   analyze: (spec: ArchitectureSpec, sim: TrainingSimConfig) =>
     requestJson<AnalysisReport>("/api/analyze", {
       method: "POST",
@@ -212,7 +218,7 @@ export const api = {
 
   exportCheckpoint: (payload: {
     checkpoint_dir: string;
-    format: "safetensors" | "gguf_f16" | "gguf_f32";
+    format: "safetensors" | "gguf_f16" | "gguf_f32" | "gguf_q8_0";
   }) =>
     requestJson<ExportArtifact>(
       "/api/export",

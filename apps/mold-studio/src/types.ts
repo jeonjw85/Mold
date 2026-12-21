@@ -323,7 +323,7 @@ export interface TrainStepEvent {
 }
 
 export interface ExportArtifact {
-  format: "safetensors" | "gguf_f32" | "gguf_f16";
+  format: "safetensors" | "gguf_f32" | "gguf_f16" | "gguf_q8_0";
   output_path: string;
   size_bytes: number;
   sha256: string;

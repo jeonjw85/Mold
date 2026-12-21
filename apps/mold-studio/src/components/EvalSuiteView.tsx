@@ -23,22 +23,24 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
     try {
       const list = await api.listCheckpoints();
       setCheckpoints(list);
-      if (initialCompare) {
-        setBaseCkpt(initialCompare.base);
-        setCandidateCkpt(initialCompare.candidate);
-        setMode("compare");
-      } else {
-        if (!candidateCkpt && list.length > 0) setCandidateCkpt(list[0].path);
-        if (!baseCkpt && list.length > 1) setBaseCkpt(list[1].path);
-      }
+      setCandidateCkpt((prev) => prev || (list[0]?.path ?? ""));
+      setBaseCkpt((prev) => prev || (list[1]?.path ?? ""));
     } catch {
       // ignore
     }
-  }, [initialCompare, baseCkpt, candidateCkpt]);
+  }, []);
 
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (initialCompare) {
+      setBaseCkpt(initialCompare.base);
+      setCandidateCkpt(initialCompare.candidate);
+      setMode("compare");
+    }
+  }, [initialCompare]);
 
   const handleRun = async () => {
     if (!candidateCkpt) return;

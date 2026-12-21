@@ -6,6 +6,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
 
+#[cfg(unix)]
+use std::os::unix::process::CommandExt;
+
 use tauri::{Manager, RunEvent};
 
 const BACKEND_ADDR: &str = "127.0.0.1:8420";
@@ -59,12 +62,31 @@ fn candidate_binaries(name: &str) -> Vec<PathBuf> {
 }
 
 fn try_spawn(bin: &PathBuf, args: &[&str]) -> Option<Child> {
-    Command::new(bin)
-        .args(args)
+    let mut cmd = Command::new(bin);
+    cmd.args(args)
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()
+        .stderr(Stdio::null());
+    // Place backend in its own process group so exit kills descendant python/uvicorn workers too
+    #[cfg(unix)]
+    cmd.process_group(0);
+    cmd.spawn().ok()
+}
+
+fn terminate_backend_tree(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        let pgid = format!("-{}", child.id());
+        let _ = Command::new("kill").args(["-TERM", &pgid]).status();
+        for _ in 0..10 {
+            if matches!(child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let _ = Command::new("kill").args(["-KILL", &pgid]).status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 fn spawn_mold_backend() -> Option<Child> {
@@ -139,8 +161,7 @@ pub fn run() {
             let state = app_handle.state::<BackendState>();
             if let Ok(mut guard) = state.child.lock() {
                 if let Some(mut child) = guard.take() {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                    terminate_backend_tree(&mut child);
                 }
             };
         }

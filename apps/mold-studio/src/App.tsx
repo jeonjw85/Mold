@@ -191,7 +191,7 @@ export function App() {
     a.href = url;
     a.download = `${spec.name}_model.py`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, [spec, codegen]);
 
   const handleAddStage = useCallback(() => {

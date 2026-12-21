@@ -43,19 +43,21 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
     try {
       const list = await api.listCheckpoints();
       setCheckpoints(list);
-      if (initialCheckpointDir) {
-        setSelectedCkpt(initialCheckpointDir);
-      } else if (!selectedCkpt && list.length > 0) {
-        setSelectedCkpt(list[0].path);
-      }
+      setSelectedCkpt((prev) => prev || (list[0]?.path ?? ""));
     } catch {
       // Ignore transient errors
     }
-  }, [initialCheckpointDir, selectedCkpt]);
+  }, []);
 
   useEffect(() => {
     refreshCheckpoints();
   }, [refreshCheckpoints]);
+
+  useEffect(() => {
+    if (initialCheckpointDir) {
+      setSelectedCkpt(initialCheckpointDir);
+    }
+  }, [initialCheckpointDir]);
 
   const handleGenerate = async () => {
     if (!selectedCkpt) return;
@@ -78,7 +80,7 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
     }
   };
 
-  const handleExport = async (format: "safetensors" | "gguf_f16") => {
+  const handleExport = async (format: "safetensors" | "gguf_f16" | "gguf_q8_0") => {
     if (!selectedCkpt) return;
     setExporting(true);
     setError(null);
@@ -180,12 +182,12 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
               <Package className="h-3.5 w-3.5 text-violet-400" />
               Export Checkpoint
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-1.5">
               <button
                 type="button"
                 disabled={!selectedCkpt || exporting}
                 onClick={() => handleExport("safetensors")}
-                className="rounded-md border border-slate-700 bg-slate-900 py-1.5 font-mono text-[11px] text-slate-200 hover:border-cyan-500/60 disabled:opacity-40"
+                className="rounded-md border border-slate-700 bg-slate-900 py-1.5 font-mono text-[10px] text-slate-200 hover:border-cyan-500/60 disabled:opacity-40"
               >
                 Safetensors
               </button>
@@ -193,9 +195,17 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
                 type="button"
                 disabled={!selectedCkpt || exporting}
                 onClick={() => handleExport("gguf_f16")}
-                className="rounded-md border border-slate-700 bg-slate-900 py-1.5 font-mono text-[11px] text-slate-200 hover:border-cyan-500/60 disabled:opacity-40"
+                className="rounded-md border border-slate-700 bg-slate-900 py-1.5 font-mono text-[10px] text-slate-200 hover:border-cyan-500/60 disabled:opacity-40"
               >
-                GGUF v3 (FP16)
+                GGUF F16
+              </button>
+              <button
+                type="button"
+                disabled={!selectedCkpt || exporting}
+                onClick={() => handleExport("gguf_q8_0")}
+                className="rounded-md border border-slate-700 bg-slate-900 py-1.5 font-mono text-[10px] text-slate-200 hover:border-cyan-500/60 disabled:opacity-40"
+              >
+                GGUF Q8_0
               </button>
             </div>
             {lastExport && (

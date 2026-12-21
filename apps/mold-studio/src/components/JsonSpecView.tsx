@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Check, RotateCcw, XCircle } from "lucide-react";
+import { Check, Loader2, RotateCcw, XCircle } from "lucide-react";
+import { api } from "../api";
 import type { ArchitectureSpec } from "../types";
 
 interface JsonSpecViewProps {
@@ -10,6 +11,7 @@ interface JsonSpecViewProps {
 export function JsonSpecView({ spec, onApply }: JsonSpecViewProps) {
   const [text, setText] = useState(() => JSON.stringify(spec, null, 2));
   const [parseError, setParseError] = useState<string | null>(null);
+  const [validating, setValidating] = useState(false);
   const [applied, setApplied] = useState(false);
 
   useEffect(() => {
@@ -17,18 +19,22 @@ export function JsonSpecView({ spec, onApply }: JsonSpecViewProps) {
     setParseError(null);
   }, [spec]);
 
-  const handleApply = () => {
+  const handleApply = async () => {
+    setValidating(true);
     try {
-      const parsed = JSON.parse(text) as ArchitectureSpec;
-      if (!parsed.name || !Array.isArray(parsed.stages) || parsed.stages.length === 0) {
-        throw new Error("ArchitectureSpec requires non-empty `name` and `stages`.");
+      const parsed: unknown = JSON.parse(text);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("ArchitectureSpec JSON must be an object.");
       }
+      const validated = await api.validateSpec(parsed);
       setParseError(null);
-      onApply(parsed);
+      onApply(validated);
       setApplied(true);
-      setTimeout(() => setApplied(false), 1200);
+      window.setTimeout(() => setApplied(false), 1200);
     } catch (err) {
       setParseError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setValidating(false);
     }
   };
 
@@ -52,11 +58,16 @@ export function JsonSpecView({ spec, onApply }: JsonSpecViewProps) {
           </button>
           <button
             type="button"
+            disabled={validating}
             onClick={handleApply}
-            className="flex items-center gap-1 rounded-md bg-cyan-500 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
+            className="flex items-center gap-1 rounded-md bg-cyan-500 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
           >
-            <Check className="h-3.5 w-3.5" />
-            {applied ? "Applied!" : "Apply JSON"}
+            {validating ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Check className="h-3.5 w-3.5" />
+            )}
+            {applied ? "Applied!" : validating ? "Validating…" : "Apply JSON"}
           </button>
         </div>
       </div>
