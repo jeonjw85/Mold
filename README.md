@@ -18,10 +18,6 @@
 </div>
 
 <p align="center">
-  <img src="docs/assets/studio-compose.png" alt="Mold Studio Architecture Composer" width="100%" />
-</p>
-
-<p align="center">
   <img src="docs/assets/demo.gif" alt="Mold Studio demo: Compose, Curator, Pretrain, Eval, Playground" width="900" />
   <br />
   <a href="docs/assets/demo.mp4">Watch the MP4 demo</a>
@@ -75,12 +71,6 @@ Open <http://127.0.0.1:8420>, or run the native desktop shell:
 cd apps/mold-studio
 pnpm tauri:dev
 ```
-
-## Studio Preview
-
-| Pretrain Workbench | Playground |
-| :---: | :---: |
-| <img src="docs/assets/studio-pretrain.png" alt="Pretrain workbench" /> | <img src="docs/assets/studio-playground.png" alt="Logprob playground" /> |
 
 ## Documentation
 

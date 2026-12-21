@@ -18,10 +18,6 @@
 </div>
 
 <p align="center">
-  <img src="docs/assets/studio-compose.png" alt="Mold Studio Architecture Composer" width="100%" />
-</p>
-
-<p align="center">
   <img src="docs/assets/demo.gif" alt="Mold Studio demo: Compose, Curator, Pretrain, Eval, Playground" width="900" />
   <br />
   <a href="docs/assets/demo.mp4">MP4 데모 보기</a>
@@ -76,12 +72,6 @@ uv run mold studio
 cd apps/mold-studio
 pnpm tauri:dev
 ```
-
-## Studio 화면
-
-|                           사전학습 워크벤치                            |                              플레이그라운드                              |
-| :--------------------------------------------------------------------: | :----------------------------------------------------------------------: |
-| <img src="docs/assets/studio-pretrain.png" alt="Pretrain workbench" /> | <img src="docs/assets/studio-playground.png" alt="Logprob playground" /> |
 
 ## 문서
 
