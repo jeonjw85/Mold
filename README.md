@@ -7,6 +7,7 @@
 
   <p>
     <a href="https://github.com/jeonjw85/Mold/actions/workflows/ci.yml"><img src="https://github.com/jeonjw85/Mold/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
+    <a href="https://github.com/jeonjw85/Mold/releases"><img src="https://img.shields.io/github/v/release/jeonjw85/Mold" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python 3.11+" />
     <img src="https://img.shields.io/badge/PyTorch-MPS%20%7C%20CUDA-EE4C2C?logo=pytorch&logoColor=white" alt="PyTorch" />
@@ -18,6 +19,12 @@
 
 <p align="center">
   <img src="docs/assets/studio-compose.png" alt="Mold Studio Architecture Composer" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="Mold Studio demo: Compose, Curator, Pretrain, Eval, Playground" width="900" />
+  <br />
+  <a href="docs/assets/demo.mp4">Watch the MP4 demo</a>
 </p>
 
 Mold is an open-source toolchain for ML engineers and researchers who want to design,
@@ -82,6 +89,7 @@ pnpm tauri:dev
 | [Quickstart](docs/guides/quickstart.md) | Requirements, install, launch, and first model walkthrough |
 | [Mold Studio Guide](docs/guides/studio.md) | Compose, JSON, PyTorch, Curator, Tokens, Pretrain, Eval, Playground, Tauri desktop |
 | [Architecture](docs/architecture.md) | IR, analyzer, codegen, runtime, server, packages, and built-in presets |
+| [Benchmarks & Verification](docs/benchmarks.md) | Parameter parity, MLX/PyTorch checks, local training throughput, eval examples |
 | [CLI Reference](docs/guides/cli.md) | All commands and common workflows |
 | [Data & Training](docs/guides/data-and-training.md) | Collection, curation, tokenizer, pretraining, post-training, evaluation, export |
 | [Development](docs/guides/development.md) | Repo layout, tests, linting, frontend build, Tauri build, CI |

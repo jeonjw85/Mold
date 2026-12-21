@@ -7,6 +7,7 @@
 
   <p>
     <a href="https://github.com/jeonjw85/Mold/actions/workflows/ci.yml"><img src="https://github.com/jeonjw85/Mold/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
+    <a href="https://github.com/jeonjw85/Mold/releases"><img src="https://img.shields.io/github/v/release/jeonjw85/Mold" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python 3.11+" />
     <img src="https://img.shields.io/badge/PyTorch-MPS%20%7C%20CUDA-EE4C2C?logo=pytorch&logoColor=white" alt="PyTorch" />
@@ -18,6 +19,12 @@
 
 <p align="center">
   <img src="docs/assets/studio-compose.png" alt="Mold Studio Architecture Composer" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="Mold Studio demo: Compose, Curator, Pretrain, Eval, Playground" width="900" />
+  <br />
+  <a href="docs/assets/demo.mp4">MP4 데모 보기</a>
 </p>
 
 Mold는 생성형 LLM을 처음부터 설계하고 분석하고 학습하려는 ML 엔지니어와 연구자를 위한
@@ -83,6 +90,7 @@ pnpm tauri:dev
 | [빠른 시작](docs/guides/quickstart.md)             | 요구사항, 설치, 실행, 첫 모델 따라 하기                                             |
 | [Mold Studio 가이드](docs/guides/studio.md)        | Compose, JSON, PyTorch, Curator, Tokens, Pretrain, Eval, Playground, Tauri 데스크톱 |
 | [아키텍처](docs/architecture.md)                   | IR, 분석기, 코드 생성, 런타임, 서버, 패키지, 내장 프리셋                            |
+| [벤치마크 및 검증](docs/benchmarks.md)             | 파라미터 일치, MLX/PyTorch 검증, 로컬 학습 처리량, 평가 예시                        |
 | [CLI 레퍼런스](docs/guides/cli.md)                 | 전체 명령어와 주요 워크플로                                                         |
 | [데이터 및 학습](docs/guides/data-and-training.md) | 수집, 정제, 토크나이저, 사전학습, 포스트 트레이닝, 평가, 내보내기                   |
 | [개발](docs/guides/development.md)                 | 저장소 구조, 테스트, 린트, 프론트엔드/Tauri 빌드, CI                                |
