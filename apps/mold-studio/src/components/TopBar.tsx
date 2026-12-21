@@ -1,6 +1,5 @@
 import {
   AlertTriangle,
-  Boxes,
   CheckCircle2,
   Cpu,
   Download,
@@ -10,6 +9,7 @@ import {
 } from "lucide-react";
 import type { AnalysisReport, MetaVerifyResponse, PresetSummary } from "../types";
 import type { WorkspaceTab } from "./ActivityRail";
+import { MoldLogo } from "./MoldLogo";
 
 interface TopBarProps {
   modelName: string;
@@ -69,11 +69,9 @@ export function TopBar({
       {/* Left: Brand + Model Name + Preset */}
       <div className="flex min-w-0 items-center gap-2.5">
         <div className="flex shrink-0 items-center gap-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-gradient-to-br from-cyan-500 to-violet-500 text-slate-950 shadow-sm shadow-cyan-500/20">
-            <Boxes className="h-4 w-4 stroke-[2.2]" />
-          </div>
+          <MoldLogo className="h-7 w-7" />
           <span className="text-sm font-semibold tracking-tight text-slate-100">Mold</span>
-          <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+          <span className="rounded border border-slate-800 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
             Studio
           </span>
         </div>

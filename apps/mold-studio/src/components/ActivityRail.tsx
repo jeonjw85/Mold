@@ -6,7 +6,7 @@ import {
   Filter,
   Layers,
   Scissors,
-  Sparkles,
+  SlidersHorizontal,
   Terminal,
 } from "lucide-react";
 
@@ -46,7 +46,7 @@ const GROUPS = [
     title: "Train",
     items: [
       { id: "train" as const, label: "Pretrain", icon: Activity },
-      { id: "posttrain" as const, label: "Post-FT", icon: Sparkles },
+      { id: "posttrain" as const, label: "Post-FT", icon: SlidersHorizontal },
     ],
   },
   {

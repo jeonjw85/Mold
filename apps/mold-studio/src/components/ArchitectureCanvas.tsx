@@ -13,7 +13,7 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
-import { Plus, Repeat, Sparkles } from "lucide-react";
+import { Plus, Repeat, Settings2 } from "lucide-react";
 import { fmtNum } from "../format";
 import type {
   ArchitectureSpec,
@@ -485,7 +485,7 @@ export function ArchitectureCanvas({
             onClick={() => onSelect({ kind: "global" })}
             className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#121722]/90 px-2.5 py-1.5 text-xs text-slate-400 shadow backdrop-blur transition hover:border-slate-600 hover:text-slate-200"
           >
-            <Sparkles className="h-3.5 w-3.5 text-violet-400" />
+            <Settings2 className="h-3.5 w-3.5 text-slate-400" />
             Global Config
           </button>
         </Panel>
