@@ -20,11 +20,15 @@ from mold_core.ir import (
     SsmMixer,
 )
 from mold_runtime import (
+    HF_DATASET_PRESETS,
+    CollectRequest,
+    CollectResult,
     CuratorConfig,
     CuratorReport,
     EvalReport,
     ExportArtifact,
     GenerationResult,
+    HfDatasetPreset,
     LoraConfig,
     PostTrainResult,
     PretrainedImportResult,
@@ -42,8 +46,11 @@ from mold_runtime import (
     get_sample_corpus,
     import_hf_checkpoint,
     inspect_tokenization,
+    iter_corpus_texts,
     list_checkpoints,
+    list_collected_datasets,
     load_tokenizer,
+    run_collection,
     run_dpo,
     run_e2e_build,
     run_grpo,
@@ -55,6 +62,7 @@ from mold_runtime import (
 class TokenizerTrainRequest(BaseModel):
     vocab_size: int = Field(default=1024, ge=260, le=65536)
     corpus_text: str | None = None
+    dataset_path: str | None = None
     use_sample_corpus: bool = True
 
 
@@ -81,6 +89,7 @@ class TrainStartRequest(BaseModel):
     precision: Literal["auto", "bf16", "fp16", "fp32"] = "auto"
     vocab_size: int = Field(default=1024, ge=260, le=65536)
     corpus_text: str | None = None
+    dataset_path: str | None = None
     use_sample_corpus: bool = True
     smoke_scale: bool = True
     export_gguf: bool = True
@@ -230,6 +239,10 @@ class RuntimeManager:
     def default_tokenizer_dir(self) -> Path:
         return self.runs_dir / "tokenizer"
 
+    @property
+    def datasets_dir(self) -> Path:
+        return self.runs_dir / "datasets"
+
     def get_tokenizer_manifest(self) -> TokenizerManifest | None:
         mpath = self.default_tokenizer_dir / "manifest.json"
         if not mpath.is_file():
@@ -273,10 +286,15 @@ class RuntimeManager:
 
         def _worker_fn() -> None:
             work_dir = self.runs_dir / run_id
-            corpus_docs = _parse_corpus_docs(req.corpus_text, req.use_sample_corpus)
-            corpus_file = work_dir / "corpus.txt"
             work_dir.mkdir(parents=True, exist_ok=True)
-            corpus_file.write_text("\n\n".join(corpus_docs), encoding="utf-8")
+            corpus_paths: list[Path]
+            if req.dataset_path and Path(req.dataset_path).is_file():
+                corpus_paths = [Path(req.dataset_path)]
+            else:
+                corpus_docs = _parse_corpus_docs(req.corpus_text, req.use_sample_corpus)
+                corpus_file = work_dir / "corpus.txt"
+                corpus_file.write_text("\n\n".join(corpus_docs), encoding="utf-8")
+                corpus_paths = [corpus_file]
 
             def _on_step(ev: TrainStepEvent) -> None:
                 with self._lock:
@@ -302,7 +320,7 @@ class RuntimeManager:
                 res = run_e2e_build(
                     spec=effective_spec,
                     work_dir=work_dir,
-                    corpus_paths=[corpus_file],
+                    corpus_paths=corpus_paths,
                     vocab_size=req.vocab_size,
                     train_config=cfg,
                     backend=req.backend,
@@ -345,7 +363,10 @@ def register_runtime_routes(app: FastAPI, runs_dir: Path) -> RuntimeManager:
 
     @app.post("/api/tokenizer/train", response_model=TokenizerTrainResponse)
     def api_tokenizer_train(req: TokenizerTrainRequest) -> TokenizerTrainResponse:
-        docs = _parse_corpus_docs(req.corpus_text, req.use_sample_corpus)
+        if req.dataset_path and Path(req.dataset_path).is_file():
+            docs = list(iter_corpus_texts([Path(req.dataset_path)]))
+        else:
+            docs = _parse_corpus_docs(req.corpus_text, req.use_sample_corpus)
         tok, manifest = train_bpe_tokenizer(
             docs, manager.default_tokenizer_dir, vocab_size=req.vocab_size
         )
@@ -471,5 +492,21 @@ def register_runtime_routes(app: FastAPI, runs_dir: Path) -> RuntimeManager:
         return compare_checkpoints(
             req.base_checkpoint, req.candidate_checkpoint, device_pref=req.device
         )
+
+    @app.get("/api/collect/presets", response_model=list[HfDatasetPreset])
+    def api_collect_presets() -> list[HfDatasetPreset]:
+        return list(HF_DATASET_PRESETS.values())
+
+    @app.post("/api/collect/run", response_model=CollectResult)
+    def api_collect_run(req: CollectRequest) -> CollectResult:
+        try:
+            _, res = run_collection(req, datasets_dir=manager.datasets_dir)
+            return res
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=400, detail=f"{type(exc).__name__}: {exc}") from exc
+
+    @app.get("/api/datasets")
+    def api_datasets() -> list[dict[str, Any]]:
+        return list_collected_datasets(manager.datasets_dir)
 
     return manager

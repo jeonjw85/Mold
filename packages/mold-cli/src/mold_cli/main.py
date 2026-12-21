@@ -830,5 +830,64 @@ def eval_cmd(
     )
 
 
+@app.command("collect")
+def collect_cmd(
+    source: Annotated[
+        Literal["hf_dataset", "wikipedia", "arxiv", "git_repo", "urls"],
+        typer.Option("--source", "-s", help="Collection source"),
+    ] = "hf_dataset",
+    name: Annotated[str, typer.Option("--name", "-n")] = "collected",
+    out: Annotated[Path, typer.Option("--out", "-o", help="Datasets output directory")] = Path(
+        "./datasets"
+    ),
+    preset: Annotated[
+        str | None,
+        typer.Option("--preset", help="HF preset (tinystories, fineweb-edu, ko-wikipedia, ...)"),
+    ] = None,
+    repo: Annotated[str | None, typer.Option("--repo", help="HF dataset repo ID")] = None,
+    config: Annotated[str, typer.Option("--config")] = "default",
+    lang: Annotated[str, typer.Option("--lang", help="Wikipedia lang (ko, en, ...)")] = "ko",
+    query: Annotated[str | None, typer.Option("--query", "-q")] = None,
+    target: Annotated[
+        str | None, typer.Option("--target", help="Local path or Git repo URL")
+    ] = None,
+    url: Annotated[list[str] | None, typer.Option("--url", help="Public URL(s) to collect")] = None,
+    max_docs: Annotated[int, typer.Option("--max-docs")] = 100,
+    max_mb: Annotated[float, typer.Option("--max-mb")] = 20.0,
+    curate: Annotated[bool, typer.Option("--curate/--no-curate")] = True,
+) -> None:
+    """Automatically collect & curate training corpora from HF, Wikipedia, arXiv, Git, or URLs."""
+    from mold_runtime import CollectRequest, run_collection
+
+    req = CollectRequest(
+        source=source,
+        name=name,
+        hf_preset=preset,
+        hf_repo_id=repo,
+        hf_config=config,
+        wiki_lang=lang,
+        wiki_query=query,
+        arxiv_query=query or "cat:cs.CL OR cat:cs.LG",
+        git_target=target,
+        urls=url or [],
+        max_docs=max_docs,
+        max_mb=max_mb,
+        run_curator=curate,
+    )
+    _, res = run_collection(req, datasets_dir=out)
+    console.print(
+        Panel.fit(
+            f"[bold green]Collected '{res.dataset_name}' ({res.source})[/bold green] "
+            f"in {res.elapsed_sec:.1f}s\n"
+            f"  Raw -> Kept: {res.raw_docs:,} -> [bold cyan]{res.kept_docs:,}[/bold cyan] docs "
+            f"({res.total_chars:,} chars)\n"
+            f"  Saved to:    {res.dataset_path}\n\n"
+            f"Train directly on this dataset:\n"
+            f"  [bold]uv run mold build llama-150m --corpus {res.dataset_path}[/bold]",
+            title="Mold Data Collector",
+        )
+    )
+
+
 if __name__ == "__main__":
     app()
