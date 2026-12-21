@@ -384,37 +384,6 @@ export function TrainWorkbenchView({
             </label>
           </div>
 
-          {/* Execution Backend Selector */}
-          <div className="space-y-1">
-            <span className="block text-[11px] text-slate-400">Training Backend</span>
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() => setBackend("pytorch_local")}
-                className={`rounded-md border py-1.5 font-mono text-[11px] transition ${
-                  backend === "pytorch_local"
-                    ? "border-cyan-400/70 bg-cyan-500/15 text-cyan-200"
-                    : "border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                PyTorch (MPS/CUDA)
-              </button>
-              <button
-                type="button"
-                disabled={!mlxAvailable}
-                onClick={() => setBackend("mlx_local")}
-                title={mlxAvailable ? "Native Apple Silicon Metal MLX" : "Requires Apple Silicon macOS"}
-                className={`rounded-md border py-1.5 font-mono text-[11px] transition disabled:opacity-35 ${
-                  backend === "mlx_local"
-                    ? "border-violet-400/70 bg-violet-500/15 text-violet-200"
-                    : "border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                Apple MLX
-              </button>
-            </div>
-          </div>
-
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
               <span className="mb-1 block text-[11px] text-slate-400">Micro Batch</span>
