@@ -40,6 +40,10 @@ uv run mold presets
 uv run mold analyze deepseek-mla-300m --seq-len 4096 --batch-size 4
 uv run mold codegen deepseek-mla-300m --out ./generated
 
+# Automated Data Collection (HF Hub / Wikipedia / arXiv / Git / robots-safe URLs)
+uv run mold collect --source hf_dataset --preset tinystories --max-docs 500 --out ./datasets
+uv run mold collect --source wikipedia --lang ko --query "인공지능" --max-docs 30 --out ./datasets
+
 # Data curation (Parquet / PDF / JSONL / TXT -> PII masked + MinHash deduplicated)
 uv run mold curate ./raw/*.parquet ./papers/*.pdf --out ./curated.parquet
 
