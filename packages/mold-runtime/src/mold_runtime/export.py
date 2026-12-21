@@ -222,9 +222,14 @@ def list_checkpoints(runs_dir: str | Path) -> list[dict[str, Any]]:
         if not (ckpt_dir / "model.safetensors").is_file():
             continue
         state = json.loads(ckpt.read_text(encoding="utf-8"))
+        run_label = (
+            ckpt_dir.parent.parent.name
+            if ckpt_dir.parent.name == "run"
+            else ckpt_dir.parent.name
+        )
         found.append(
             {
-                "id": f"{ckpt_dir.parent.name}/{ckpt_dir.name}",
+                "id": f"{run_label}/{ckpt_dir.name}",
                 "path": str(ckpt_dir.resolve()),
                 "architecture_name": state.get("architecture_name", "unknown"),
                 "step": state.get("step", 0),
