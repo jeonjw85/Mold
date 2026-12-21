@@ -22,6 +22,9 @@ from mold_core.ir import (
 from mold_runtime import (
     ExportArtifact,
     GenerationResult,
+    LoraConfig,
+    PostTrainResult,
+    PretrainedImportResult,
     PretrainRunConfig,
     TokenizeInspection,
     TokenizerManifest,
@@ -30,10 +33,14 @@ from mold_runtime import (
     export_safetensors_bundle,
     generate_with_logprobs,
     get_sample_corpus,
+    import_hf_checkpoint,
     inspect_tokenization,
     list_checkpoints,
     load_tokenizer,
+    run_dpo,
     run_e2e_build,
+    run_grpo,
+    run_sft,
     train_bpe_tokenizer,
 )
 
@@ -100,6 +107,23 @@ class PlaygroundGenerateRequest(BaseModel):
 class ExportRequest(BaseModel):
     checkpoint_dir: str
     format: Literal["safetensors", "gguf_f16", "gguf_f32"] = "gguf_f16"
+
+
+class ImportHfRequest(BaseModel):
+    source: str
+    name: str | None = None
+
+
+class PostTrainRequest(BaseModel):
+    checkpoint_dir: str
+    method: Literal["sft", "dpo", "grpo"] = "sft"
+    max_steps: int = Field(default=15, ge=1, le=2000)
+    lr: float = Field(default=3e-4, gt=0)
+    lora_rank: int = Field(default=8, ge=0, le=256)
+    lora_alpha: float = Field(default=16.0, gt=0)
+    beta: float = Field(default=0.1, gt=0)
+    group_size: int = Field(default=4, ge=2, le=16)
+    device: Literal["auto", "cuda", "mps", "cpu"] = "auto"
 
 
 DEFAULT_INSPECT_SAMPLES = [
@@ -355,5 +379,51 @@ def register_runtime_routes(app: FastAPI, runs_dir: Path) -> RuntimeManager:
             return export_safetensors_bundle(ckpt, out_root / "safetensors")
         dtype: Literal["f16", "f32"] = "f16" if req.format == "gguf_f16" else "f32"
         return export_gguf(ckpt, out_root / f"model-{dtype}.gguf", dtype=dtype)
+
+    @app.post("/api/import-hf", response_model=PretrainedImportResult)
+    def api_import_hf(req: ImportHfRequest) -> PretrainedImportResult:
+        out_dir = manager.runs_dir / f"imported_{int(time.time())}"
+        try:
+            return import_hf_checkpoint(req.source, out_dir, name=req.name)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/posttrain/run", response_model=PostTrainResult)
+    def api_posttrain_run(req: PostTrainRequest) -> PostTrainResult:
+        ckpt = Path(req.checkpoint_dir)
+        if not (ckpt / "model.safetensors").is_file():
+            raise HTTPException(status_code=404, detail=f"Checkpoint not found: {ckpt}")
+        out_dir = manager.runs_dir / f"posttrain_{req.method}_{int(time.time())}"
+        lora_cfg = (
+            LoraConfig(rank=req.lora_rank, alpha=req.lora_alpha) if req.lora_rank > 0 else None
+        )
+        if req.method == "sft":
+            return run_sft(
+                ckpt,
+                out_dir,
+                max_steps=req.max_steps,
+                lr=req.lr,
+                lora=lora_cfg,
+                device_pref=req.device,
+            )
+        if req.method == "dpo":
+            return run_dpo(
+                ckpt,
+                out_dir,
+                beta=req.beta,
+                max_steps=req.max_steps,
+                lr=req.lr,
+                lora=lora_cfg,
+                device_pref=req.device,
+            )
+        return run_grpo(
+            ckpt,
+            out_dir,
+            group_size=req.group_size,
+            max_steps=req.max_steps,
+            lr=req.lr,
+            lora=lora_cfg,
+            device_pref=req.device,
+        )
 
     return manager

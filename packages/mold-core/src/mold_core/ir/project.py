@@ -56,6 +56,52 @@ class PretrainStageConfig(BaseModel):
     checkpoint_interval: int = Field(default=1000, gt=0)
 
 
+class LoraStageParams(BaseModel):
+    enabled: bool = True
+    rank: int = Field(default=8, ge=1)
+    alpha: float = Field(default=16.0, gt=0)
+    dropout: float = Field(default=0.0, ge=0.0, lt=1.0)
+    target_modules: list[str] = Field(
+        default_factory=lambda: [
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj",
+        ]
+    )
+
+
+class SftStageConfig(BaseModel):
+    stage: Literal["sft"] = "sft"
+    dataset: str = "./data/sft.jsonl"
+    lr: float = Field(default=2e-4, gt=0)
+    max_steps: int = Field(default=100, ge=1)
+    lora: LoraStageParams = Field(default_factory=LoraStageParams)
+
+
+class DpoStageConfig(BaseModel):
+    stage: Literal["dpo"] = "dpo"
+    dataset: str = "./data/dpo.jsonl"
+    beta: float = Field(default=0.1, gt=0)
+    lr: float = Field(default=5e-5, gt=0)
+    max_steps: int = Field(default=100, ge=1)
+    lora: LoraStageParams = Field(default_factory=LoraStageParams)
+
+
+class GrpoStageConfig(BaseModel):
+    stage: Literal["grpo"] = "grpo"
+    dataset: str = "./data/grpo.jsonl"
+    group_size: int = Field(default=4, ge=2)
+    kl_coef: float = Field(default=0.04, ge=0.0)
+    clip_eps: float = Field(default=0.2, gt=0.0, lt=1.0)
+    lr: float = Field(default=5e-5, gt=0)
+    max_steps: int = Field(default=50, ge=1)
+    lora: LoraStageParams = Field(default_factory=LoraStageParams)
+
+
 class ExportStageConfig(BaseModel):
     stage: Literal["export"] = "export"
     targets: list[Literal["safetensors", "gguf_f16", "gguf_q8_0", "gguf_q4_k_m"]] = Field(
@@ -65,7 +111,13 @@ class ExportStageConfig(BaseModel):
 
 
 StageConfig = Annotated[
-    TokenizerStageConfig | DataPrepStageConfig | PretrainStageConfig | ExportStageConfig,
+    TokenizerStageConfig
+    | DataPrepStageConfig
+    | PretrainStageConfig
+    | SftStageConfig
+    | DpoStageConfig
+    | GrpoStageConfig
+    | ExportStageConfig,
     Field(discriminator="stage"),
 ]
 

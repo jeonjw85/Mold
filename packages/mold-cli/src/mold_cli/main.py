@@ -666,5 +666,87 @@ def export_cmd(
     )
 
 
+@app.command("import-hf")
+def import_hf_cmd(
+    source: Annotated[str, typer.Argument(help="Local HF model directory or Hugging Face repo ID")],
+    out: Annotated[Path, typer.Option("--out", "-o")] = Path("./imported_model"),
+    name: Annotated[str | None, typer.Option("--name", "-n")] = None,
+) -> None:
+    """Import a Hugging Face open-weight Llama/Qwen/Mistral/GPT-2 model into a Mold checkpoint."""
+    from mold_runtime import import_hf_checkpoint
+
+    res = import_hf_checkpoint(source, out, name=name)
+    console.print(
+        Panel.fit(
+            f"[bold green]Imported Open-Weight Checkpoint[/bold green]\n"
+            f"  Family:     {res.model_type}\n"
+            f"  Name:       {res.architecture_name}\n"
+            f"  Params:     {res.total_params:,} ({res.mapped_tensors} tensors mapped)\n"
+            f"  Checkpoint: {res.checkpoint_dir}",
+            title="Mold Open-Weight Import",
+        )
+    )
+
+
+@app.command("posttrain")
+def posttrain_cmd(
+    checkpoint_dir: Annotated[Path, typer.Argument(help="Base Mold checkpoint directory")],
+    method: Annotated[Literal["sft", "dpo", "grpo"], typer.Option("--method", "-m")] = "sft",
+    out: Annotated[Path, typer.Option("--out", "-o")] = Path("./posttrained"),
+    steps: Annotated[int, typer.Option("--steps", "-s")] = 20,
+    lr: Annotated[float, typer.Option("--lr")] = 3e-4,
+    lora_rank: Annotated[int, typer.Option("--lora-rank", help="0 disables LoRA (full FT)")] = 8,
+    lora_alpha: Annotated[float, typer.Option("--lora-alpha")] = 16.0,
+    beta: Annotated[float, typer.Option("--beta", help="DPO temperature beta")] = 0.1,
+    group_size: Annotated[int, typer.Option("--group-size", help="GRPO rollouts per prompt")] = 4,
+    device: Annotated[Literal["auto", "cuda", "mps", "cpu"], typer.Option("--device")] = "auto",
+) -> None:
+    """Run LoRA or full post-training (SFT, DPO, or GRPO/RLVR) on a Mold checkpoint."""
+    from mold_runtime import LoraConfig, run_dpo, run_grpo, run_sft
+
+    lora_cfg = LoraConfig(rank=lora_rank, alpha=lora_alpha) if lora_rank > 0 else None
+    if method == "sft":
+        res = run_sft(
+            checkpoint_dir, out, max_steps=steps, lr=lr, lora=lora_cfg, device_pref=device
+        )
+    elif method == "dpo":
+        res = run_dpo(
+            checkpoint_dir,
+            out,
+            beta=beta,
+            max_steps=steps,
+            lr=lr,
+            lora=lora_cfg,
+            device_pref=device,
+        )
+    else:
+        res = run_grpo(
+            checkpoint_dir,
+            out,
+            group_size=group_size,
+            max_steps=steps,
+            lr=lr,
+            lora=lora_cfg,
+            device_pref=device,
+        )
+
+    lora_line = (
+        f"  LoRA:       rank={res.lora.rank}, trainable={res.lora.trainable_params:,} "
+        f"({res.lora.trainable_pct:.2f}%)\n"
+        if res.lora
+        else "  LoRA:       disabled (full fine-tuning)\n"
+    )
+    console.print(
+        Panel.fit(
+            f"[bold green]Post-Training Complete ({res.method.upper()})[/bold green] "
+            f"in {res.elapsed_sec:.1f}s on [cyan]{res.device}[/cyan]\n"
+            f"  Loss:       {res.initial_loss:.4f} -> {res.final_loss:.4f}\n"
+            f"{lora_line}"
+            f"  Checkpoint: {res.checkpoint_dir}",
+            title="Mold Post-Training",
+        )
+    )
+
+
 if __name__ == "__main__":
     app()

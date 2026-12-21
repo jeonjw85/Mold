@@ -14,6 +14,14 @@ from mold_runtime.export import (
     inspect_gguf_header,
     list_checkpoints,
 )
+from mold_runtime.lora import (
+    LoraConfig,
+    LoRALinear,
+    LoraSummary,
+    inject_lora,
+    merge_lora,
+    save_lora_adapter,
+)
 from mold_runtime.mlx_backend import (
     build_mlx_model,
     count_mlx_params,
@@ -26,6 +34,21 @@ from mold_runtime.playground import (
     GenerationResult,
     TokenCandidate,
     generate_with_logprobs,
+)
+from mold_runtime.posttrain import (
+    DpoExample,
+    GrpoPrompt,
+    PostTrainResult,
+    PostTrainStepMetric,
+    SftExample,
+    run_dpo,
+    run_grpo,
+    run_sft,
+)
+from mold_runtime.pretrained import (
+    PretrainedImportResult,
+    import_hf_checkpoint,
+    import_hf_config,
 )
 from mold_runtime.tokenizer import (
     TokenizeInspection,
@@ -48,11 +71,20 @@ from mold_runtime.train import (
 
 __all__ = [
     "BuildResult",
+    "DpoExample",
     "ExportArtifact",
     "GeneratedTokenStats",
     "GenerationResult",
+    "GrpoPrompt",
+    "LoRALinear",
+    "LoraConfig",
+    "LoraSummary",
     "MemmapTokenDataset",
+    "PostTrainResult",
+    "PostTrainStepMetric",
     "PretrainRunConfig",
+    "PretrainedImportResult",
+    "SftExample",
     "ShardManifest",
     "TokenCandidate",
     "TokenPiece",
@@ -68,6 +100,9 @@ __all__ = [
     "export_safetensors_bundle",
     "generate_with_logprobs",
     "get_sample_corpus",
+    "import_hf_checkpoint",
+    "import_hf_config",
+    "inject_lora",
     "inspect_gguf_header",
     "inspect_tokenization",
     "instantiate_model_from_spec",
@@ -75,10 +110,15 @@ __all__ = [
     "list_checkpoints",
     "load_shard_manifest",
     "load_tokenizer",
+    "merge_lora",
     "mlx_available",
     "resolve_device",
+    "run_dpo",
     "run_e2e_build",
+    "run_grpo",
     "run_mlx_pretrain",
     "run_pretrain",
+    "run_sft",
+    "save_lora_adapter",
     "train_bpe_tokenizer",
 ]
