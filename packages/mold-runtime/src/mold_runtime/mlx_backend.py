@@ -142,6 +142,7 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
             self.rope_theta = pos_cfg.rope_theta
             self.yarn_scale = pos_cfg.yarn_scale
             self.rope_style = pos_cfg.rope_style
+            self.attn_drop = nn.Dropout(cfg.dropout) if cfg.dropout > 0.0 else None
             self.qk_norm = cfg.qk_norm
             self.dropout_p = cfg.dropout
             self.attn_drop = nn.Dropout(cfg.dropout) if cfg.dropout > 0.0 else None
@@ -223,6 +224,7 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
             self.rope_theta = pos_cfg.rope_theta
             self.yarn_scale = pos_cfg.yarn_scale
             self.rope_style = pos_cfg.rope_style
+            self.attn_drop = nn.Dropout(cfg.dropout) if cfg.dropout > 0.0 else None
 
             if self.q_lora_rank is None:
                 self.q_proj = nn.Linear(d_model, self.n_heads * self.qk_head_dim, bias=cfg.bias)
@@ -264,20 +266,26 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
             v = kv[..., self.qk_nope_head_dim :]
 
             k_pe = k_pe.reshape(bsz, seq_len, 1, self.qk_rope_head_dim).transpose(0, 2, 1, 3)
-            q_pe, k_pe = apply_rope_fn(q_pe, k_pe, self.rope_theta, self.yarn_scale, "interleaved")
+            q_pe, k_pe = apply_rope_fn(
+                q_pe, k_pe, self.rope_theta, self.yarn_scale, self.rope_style
+            )
             k_pe = mx.broadcast_to(k_pe, (bsz, self.n_heads, seq_len, self.qk_rope_head_dim))
 
             q_full = mx.concatenate([q_nope, q_pe], axis=-1)
             k_full = mx.concatenate([k_nope, k_pe], axis=-1)
 
-            if self.qk_head_dim == self.v_head_dim:
+            use_drop = self.attn_drop is not None and self.training
+            if self.qk_head_dim == self.v_head_dim and not use_drop:
                 y = mx.fast.scaled_dot_product_attention(
                     q_full, k_full, v, scale=self.scale, mask="causal"
                 )
             else:
                 scores = (q_full @ k_full.transpose(0, 1, 3, 2)) * self.scale
                 scores = scores + build_causal_mask(seq_len, None, x.dtype)
-                y = mx.softmax(scores, axis=-1) @ v
+                probs = mx.softmax(scores, axis=-1)
+                if use_drop and self.attn_drop is not None:
+                    probs = self.attn_drop(probs)
+                y = probs @ v
 
             y = y.transpose(0, 2, 1, 3).reshape(bsz, seq_len, self.n_heads * self.v_head_dim)
             return self.o_proj(y)
@@ -375,13 +383,18 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
         def __call__(self, x: Any) -> tuple[Any, Any]:
             logits = self.router(x)
             probs = mx.softmax(logits, axis=-1)
-            # Top-K mask via argpartition
+            # Exact Top-K index selection via argpartition (immune to equal-logit ties)
             kth_idx = self.num_experts - self.top_k
-            part_vals = mx.partition(logits, kth=kth_idx, axis=-1)
-            thresh = part_vals[..., kth_idx : kth_idx + 1]
-            mask = logits >= thresh
-            masked_logits = mx.where(mask, logits, mx.array(-1e9, dtype=logits.dtype))
-            gates = mx.softmax(masked_logits, axis=-1) * mask.astype(logits.dtype)
+            topk_idx = mx.stop_gradient(
+                mx.argpartition(logits, kth=kth_idx, axis=-1)[..., kth_idx:]
+            )
+            topk_vals = mx.take_along_axis(logits, topk_idx, axis=-1)
+            topk_weights = mx.softmax(topk_vals.astype(mx.float32), axis=-1).astype(logits.dtype)
+
+            expert_ids = mx.arange(self.num_experts)
+            match = mx.stop_gradient(topk_idx[..., None] == expert_ids)  # (B, T, K, E)
+            gates = mx.sum(match.astype(logits.dtype) * topk_weights[..., None], axis=-2)
+            selected_mask = mx.sum(match.astype(mx.float32), axis=-2)
 
             out = mx.zeros_like(x)
             for i, exp in enumerate(self.experts):
@@ -389,7 +402,7 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
             for shared in self.shared_experts:
                 out = out + shared(x)
 
-            f_i = mx.mean(mask.astype(mx.float32), axis=(0, 1)) / max(1, self.top_k)
+            f_i = mx.mean(selected_mask, axis=(0, 1)) / max(1, self.top_k)
             p_i = mx.mean(probs.astype(mx.float32), axis=(0, 1))
             aux = self.aux_coef * self.num_experts * mx.sum(f_i * p_i)
             return out, aux
