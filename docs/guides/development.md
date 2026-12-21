@@ -66,6 +66,14 @@ Release bundles are written under `src-tauri/target/release/bundle/` (`.app`, `.
 - Studio frontend: `pnpm install --frozen-lockfile && pnpm build`
 - Tauri desktop check: frontend build plus `cargo check` on macOS
 
+`.github/workflows/release.yml` runs on `v*` tags. It builds the Python wheels/sdists and the macOS Tauri app, then creates or updates the GitHub Release with the DMG, zipped `.app`, packages, and `SHA256SUMS.txt`.
+
+```bash
+# Example: trigger a release build
+git tag v0.2.0
+git push origin v0.2.0
+```
+
 ## Documentation
 
 - `README.md`: project overview and quick links
