@@ -1,0 +1,145 @@
+"""Interactive generation playground with per-token logprob, entropy, and Top-K inspection."""
+
+from __future__ import annotations
+
+import math
+import time
+from pathlib import Path
+from typing import Literal
+
+import torch
+import torch.nn.functional as F
+from pydantic import BaseModel
+from safetensors.torch import load_model
+
+from mold_core.ir import ArchitectureSpec
+from mold_runtime.tokenizer import EOS_TOKEN, load_tokenizer
+from mold_runtime.train import instantiate_model_from_spec, resolve_device
+
+
+class TokenCandidate(BaseModel):
+    token_id: int
+    text: str
+    prob: float
+    logprob: float
+
+
+class GeneratedTokenStats(BaseModel):
+    token_id: int
+    text: str
+    prob: float
+    logprob: float
+    entropy: float
+    top_candidates: list[TokenCandidate]
+
+
+class GenerationResult(BaseModel):
+    prompt: str
+    generated_text: str
+    full_text: str
+    tokens: list[GeneratedTokenStats]
+    device: str
+    tokens_per_sec: float
+
+
+@torch.no_grad()
+def generate_with_logprobs(
+    checkpoint_dir: str | Path,
+    prompt: str,
+    max_new_tokens: int = 48,
+    temperature: float = 0.8,
+    top_k: int = 20,
+    top_candidates_k: int = 5,
+    device_pref: Literal["auto", "cuda", "mps", "cpu"] = "auto",
+    seed: int | None = None,
+) -> GenerationResult:
+    """Decode autoregressively from a checkpoint and capture per-token logprob & entropy."""
+    ckpt = Path(checkpoint_dir)
+    spec = ArchitectureSpec.from_json_file(ckpt / "config.json")
+    tokenizer = load_tokenizer(ckpt / "tokenizer.json")
+    eos_id = tokenizer.token_to_id(EOS_TOKEN)
+
+    device = resolve_device(device_pref)
+    model, _ = instantiate_model_from_spec(spec)
+    load_model(model, str(ckpt / "model.safetensors"))
+    model = model.to(device)
+    model.eval()
+
+    if seed is not None:
+        torch.manual_seed(seed)
+
+    enc = tokenizer.encode(prompt)
+    prompt_ids = enc.ids or [0]
+    input_ids = torch.tensor([prompt_ids], dtype=torch.long, device=device)
+
+    stats: list[GeneratedTokenStats] = []
+    gen_ids: list[int] = []
+    t0 = time.perf_counter()
+
+    for _ in range(max_new_tokens):
+        idx_cond = input_ids[:, -spec.max_seq_len :]
+        logits, _ = model(idx_cond)
+        last_logits = logits[0, -1, :].float()
+
+        # Full-vocab distribution for true Shannon entropy (bits)
+        scaled = last_logits / max(temperature, 1e-5)
+        full_log_probs = F.log_softmax(scaled, dim=-1)
+        full_probs = full_log_probs.exp()
+        entropy_nats = -(full_probs * full_log_probs).sum().item()
+        entropy_bits = max(0.0, entropy_nats / math.log(2.0))
+
+        # Top-K candidates for debugger bar chart
+        cand_k = min(top_candidates_k, full_probs.size(-1))
+        cand_probs, cand_ids = torch.topk(full_probs, cand_k)
+        candidates = [
+            TokenCandidate(
+                token_id=int(tid),
+                text=tokenizer.decode([int(tid)], skip_special_tokens=False),
+                prob=round(float(p), 5),
+                logprob=round(float(full_log_probs[int(tid)]), 4),
+            )
+            for p, tid in zip(cand_probs.tolist(), cand_ids.tolist(), strict=True)
+        ]
+
+        # Sample next token (greedy when temperature <= 0.01)
+        if temperature <= 0.01:
+            next_id = int(torch.argmax(last_logits).item())
+        else:
+            sample_logits = scaled.clone()
+            if top_k > 0 and top_k < sample_logits.size(-1):
+                thresh = torch.topk(sample_logits, top_k).values[-1]
+                sample_logits[sample_logits < thresh] = float("-inf")
+            sample_probs = F.softmax(sample_logits, dim=-1)
+            next_id = int(torch.multinomial(sample_probs, num_samples=1).item())
+
+        chosen_prob = float(full_probs[next_id].item())
+        chosen_logprob = float(full_log_probs[next_id].item())
+        tok_text = tokenizer.decode([next_id], skip_special_tokens=False)
+
+        stats.append(
+            GeneratedTokenStats(
+                token_id=next_id,
+                text=tok_text,
+                prob=round(chosen_prob, 5),
+                logprob=round(chosen_logprob, 4),
+                entropy=round(entropy_bits, 3),
+                top_candidates=candidates,
+            )
+        )
+        gen_ids.append(next_id)
+        input_ids = torch.cat(
+            [input_ids, torch.tensor([[next_id]], dtype=torch.long, device=device)], dim=1
+        )
+        if eos_id is not None and next_id == eos_id:
+            break
+
+    elapsed = max(1e-6, time.perf_counter() - t0)
+    generated_text = tokenizer.decode(gen_ids, skip_special_tokens=True)
+    return GenerationResult(
+        prompt=prompt,
+        generated_text=generated_text,
+        full_text=prompt + generated_text,
+        tokens=stats,
+        device=str(device),
+        tokens_per_sec=round(len(gen_ids) / elapsed, 1),
+    )
