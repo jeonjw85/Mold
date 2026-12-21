@@ -664,6 +664,8 @@ dependencies = [
     { name = "mold-core" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pyarrow" },
+    { name = "pypdf" },
     { name = "safetensors" },
     { name = "tokenizers" },
     { name = "torch" },
@@ -674,6 +676,8 @@ requires-dist = [
     { name = "mlx", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", specifier = ">=0.22" },
     { name = "mold-core", editable = "packages/mold-core" },
     { name = "numpy", specifier = ">=2.0" },
+    { name = "pyarrow", specifier = ">=18.0" },
+    { name = "pypdf", specifier = ">=5.0" },
     { name = "safetensors", specifier = ">=0.5" },
     { name = "tokenizers", specifier = ">=0.20,<1.0" },
     { name = "torch", specifier = ">=2.5" },
@@ -1113,6 +1117,29 @@ wheels = [
 ]
 
 [[package]]
+name = "pyarrow"
+version = "27.0.0"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6f/5a/d825b27b9c2b64a630301ece1c8128a1a78f108f50f31c6b24774eac80c6/pyarrow-27.0.0-cp311-cp311-macosx_12_0_arm64.whl", hash = "sha256:b5510a6c5052d32c9e3894e401bfd8a6444d3269a9b964b0ad5e57a12148adb4", size = 38816866, upload-time = "2026-12-21T09:57:24.377Z" },
+    { url = "https://files.pythonhosted.org/packages/1b/d6/e3b554381b6965bdbbb93a9daaffb8dda1d10212e93163007eaa838f4e2b/pyarrow-27.0.0-cp311-cp311-macosx_12_0_x86_64.whl", hash = "sha256:5a03a2df63929a07c780b402f1aa46363a9b05fbfb0380ee215fc59f91989cce", size = 42860272, upload-time = "2026-12-21T09:57:30.241Z" },
+    { url = "https://files.pythonhosted.org/packages/e1/60/0245751104da0200b464ff84cc784b05d448d0a01d2207d4a0ce34e717fc/pyarrow-27.0.0-cp311-cp311-manylinux_2_28_aarch64.whl", hash = "sha256:f31c4913cc787c483612727d6464d8925271902d5d54f508f05f04cb30d0b4a4", size = 59911075, upload-time = "2026-12-21T09:57:36.599Z" },
+    { url = "https://files.pythonhosted.org/packages/8c/ff/a0a2e3b07d99f32b92b613bb60a38d0a0e6d0a68d7a84d05a6283250c512/pyarrow-27.0.0-cp311-cp311-manylinux_2_28_x86_64.whl", hash = "sha256:0502f77ea3847a587be5733d53be2e6ddc5ebebea47e75bd0803b62fc2c0df94", size = 62685622, upload-time = "2026-12-21T09:57:45.39Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/c9/11cf9a1d90f5bed87e1550acbf92fdad1e12af0bd8a1bd2a2355ca0d1f46/pyarrow-27.0.0-cp311-cp311-musllinux_1_2_aarch64.whl", hash = "sha256:dbd03668e84e28e88460d697bcafbb864c127baeb50917acfb7fc42aec85bf67", size = 63592194, upload-time = "2026-12-21T09:57:53.85Z" },
+    { url = "https://files.pythonhosted.org/packages/e1/eb/82eed28658f69ef2da0b38b511755c7788b5825d9ffc7f98ee3a023a507b/pyarrow-27.0.0-cp311-cp311-musllinux_1_2_x86_64.whl", hash = "sha256:2cc71ca523c2b1d7e0ebc6695a1f7d33023c41711b746d2122a3ce5f2fb0e1e5", size = 66466769, upload-time = "2026-12-21T09:58:02.03Z" },
+    { url = "https://files.pythonhosted.org/packages/cc/97/05b80a22ed239aa26ab2cdaaa6a60a8b334ecb3b6e3bc9f72c36e806dc81/pyarrow-27.0.0-cp311-cp311-win_amd64.whl", hash = "sha256:a6fcf6d3f5670afa75ed4171a2f280895fdebf8bbb816c63c1e06b5b0d0c0b31", size = 30031233, upload-time = "2026-12-21T09:58:06.835Z" },
+    { url = "https://files.pythonhosted.org/packages/6d/4f/75f55871d4c57af9375b6ed8bfb0e03136e4d127902e65b5d46442730193/pyarrow-27.0.0-cp312-cp312-macosx_12_0_arm64.whl", hash = "sha256:27d86f60b8cbeff852a6f5715cf36e94072017877940cb2246323e6356961fef", size = 38784097, upload-time = "2026-12-21T09:58:11.57Z" },
+    { url = "https://files.pythonhosted.org/packages/92/b3/26db6f942a815021e7fed2247358b675b2e1752f750a6d59e076ce1e1383/pyarrow-27.0.0-cp312-cp312-macosx_12_0_x86_64.whl", hash = "sha256:639e03e3a065224000b341579b620acf0db331164d4db6ba0c600dcd1603dbea", size = 42838628, upload-time = "2026-12-21T09:58:16.427Z" },
+    { url = "https://files.pythonhosted.org/packages/00/29/b213128300699c24889e0a69ac547fd2c1b933a5265af7b064c3157229c8/pyarrow-27.0.0-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:445cf09ebd76cd75afa74d1950ad77b6cd74b3be6a0daa8eb454a186d0989001", size = 59901059, upload-time = "2026-12-21T09:58:21.947Z" },
+    { url = "https://files.pythonhosted.org/packages/13/ef/0d5992dc32e440aedf901644d837ff51676d887f77cb584909e19fd28e42/pyarrow-27.0.0-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:b7c4215d1230d7af4f53c88010bd94a30d91c5b6fc75b4e2dbc49dd366e9fd69", size = 62708021, upload-time = "2026-12-21T09:58:27.433Z" },
+    { url = "https://files.pythonhosted.org/packages/1a/52/de67136b93b04389e718e38ab520ee36f0cae18b774b49690027135b4706/pyarrow-27.0.0-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:3b27eab3939095f6dfd8bd16eb1cdb4d3be7e3fd0b518a485e61c5408db0c0b5", size = 63570536, upload-time = "2026-12-21T09:58:33.068Z" },
+    { url = "https://files.pythonhosted.org/packages/af/01/609780d11d2e5e07702d463898ac1929365f2416b11e1a0bd5f55be929b3/pyarrow-27.0.0-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:3c492ccf90d78758f30c2a3951aa6b65b3dd401e07d70217796c89498b795178", size = 66476671, upload-time = "2026-12-21T09:58:39.731Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/32/f816d0ae062a1cf85a5f936648ed5e20cf4c46c93c38910f5449a6686a27/pyarrow-27.0.0-cp312-cp312-win_amd64.whl", hash = "sha256:8710545f7422c83fffd6e94483ecbdfb9e88d8dbf66c09aa6ba69c8d5c152f24", size = 30076714, upload-time = "2026-12-21T09:58:43.938Z" },
+    { url = "https://files.pythonhosted.org/packages/05/5b/2e2f7ca230ca94997e5a11bff79d228d2a5e6e15e1aff8683ee777b81eb3/pyarrow-27.0.0-cp313-cp313-macosx_12_0_arm64.whl", hash = "sha256:6b5e24acc271458145b55a89af2e4bd5dbceec6bd032bb44acd4714b83b0ecce", size = 38789891, upload-time = "2026-12-21T09:58:48.754Z" },
+    { url = "https://files.pythonhosted.org/packages/41/fc/3b27e63f2e3307e2a0c4e1212068b77713f1ff3492fa2e5d9913b0ddafda/pyarrow-27.0.0-cp313-cp313-macosx_12_0_x86_64.whl", hash = "sha256:b877cf3930bad2ee4c4f0526b08cff64ec1a30583787aa15ab541a0650114eda", size = 42850935, upload-time = "2026-12-21T09:58:53.257Z" },
+]
+
+[[package]]
 name = "pydantic"
 version = "2.14.4"
 source = { registry = "https://pypi.org/simple" }
@@ -1270,6 +1297,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/49/2e/ced460408999b33da6b31b0021b0f37d329e202d4169aeb164493778f25b/pygments-2.21.0.tar.gz", hash = "sha256:610ca751c9bc2492b38eb9a38a7fbc93edbbb2d7182edaf34e66ae493dee5c8c", size = 5005329, upload-time = "2026-08-17T08:02:48.824Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl", hash = "sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9", size = 1250147, upload-time = "2026-08-17T08:02:44.912Z" },
+]
+
+[[package]]
+name = "pypdf"
+version = "7.4.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/34/eb/29d0fc2724ebf0d78be78e6d3f48b2eb3bb44440136b666a0becc2ce99b9/pypdf-7.4.2.tar.gz", hash = "sha256:f1051628b0743fbbb547b7d2a2cfac8a66dafd038605502b8a0f5fd815ce9f59", size = 7301874, upload-time = "2026-12-19T09:25:11.256Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/22/9e/d1dfa9f3fe72390050fff365c34137aab93f9d46771046fdd33ba0281ada/pypdf-7.4.2-py3-none-any.whl", hash = "sha256:50c057d2928b337757944aff50d9da4f72666381f9f94f3684f490f1380bd3f7", size = 441183, upload-time = "2026-12-19T09:25:08.781Z" },
 ]
 
 [[package]]

@@ -1,11 +1,25 @@
 """Mold Runtime — From-scratch LLM execution engine."""
 
+from mold_runtime.curator import (
+    CuratorConfig,
+    CuratorReport,
+    curate_documents,
+    ingest_documents,
+)
 from mold_runtime.data import (
     MemmapTokenDataset,
     ShardManifest,
     build_memmap_shards,
     get_sample_corpus,
     load_shard_manifest,
+)
+from mold_runtime.eval_suite import (
+    EvalReport,
+    McqItem,
+    McqItemResult,
+    RegressionComparison,
+    compare_checkpoints,
+    evaluate_checkpoint,
 )
 from mold_runtime.export import (
     ExportArtifact,
@@ -71,7 +85,10 @@ from mold_runtime.train import (
 
 __all__ = [
     "BuildResult",
+    "CuratorConfig",
+    "CuratorReport",
     "DpoExample",
+    "EvalReport",
     "ExportArtifact",
     "GeneratedTokenStats",
     "GenerationResult",
@@ -79,11 +96,14 @@ __all__ = [
     "LoRALinear",
     "LoraConfig",
     "LoraSummary",
+    "McqItem",
+    "McqItemResult",
     "MemmapTokenDataset",
     "PostTrainResult",
     "PostTrainStepMetric",
     "PretrainRunConfig",
     "PretrainedImportResult",
+    "RegressionComparison",
     "SftExample",
     "ShardManifest",
     "TokenCandidate",
@@ -94,14 +114,18 @@ __all__ = [
     "TrainStepEvent",
     "build_memmap_shards",
     "build_mlx_model",
+    "compare_checkpoints",
     "compute_lr",
     "count_mlx_params",
+    "curate_documents",
+    "evaluate_checkpoint",
     "export_gguf",
     "export_safetensors_bundle",
     "generate_with_logprobs",
     "get_sample_corpus",
     "import_hf_checkpoint",
     "import_hf_config",
+    "ingest_documents",
     "inject_lora",
     "inspect_gguf_header",
     "inspect_tokenization",

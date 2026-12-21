@@ -748,5 +748,87 @@ def posttrain_cmd(
     )
 
 
+@app.command("curate")
+def curate_cmd(
+    inputs: Annotated[
+        list[Path], typer.Argument(help="Input .txt, .md, .jsonl, .parquet, or .pdf files")
+    ],
+    out: Annotated[
+        Path, typer.Option("--out", "-o", help="Output .jsonl or .parquet path")
+    ] = Path("./curated.jsonl"),
+    min_chars: Annotated[int, typer.Option("--min-chars")] = 32,
+    mask_pii: Annotated[bool, typer.Option("--mask-pii/--no-mask-pii")] = True,
+    near_dedup: Annotated[bool, typer.Option("--minhash/--no-minhash")] = True,
+    threshold: Annotated[float, typer.Option("--threshold")] = 0.80,
+) -> None:
+    """Ingest Parquet/PDF/JSONL/TXT, filter quality, mask PII, and MinHash deduplicate."""
+    from mold_runtime import CuratorConfig, curate_documents, ingest_documents
+
+    raw_docs = ingest_documents(inputs)
+    cfg = CuratorConfig(
+        min_chars=min_chars,
+        mask_pii=mask_pii,
+        near_dedup=near_dedup,
+        minhash_threshold=threshold,
+    )
+    _, rep = curate_documents(raw_docs, config=cfg, output_path=out)
+    console.print(
+        Panel.fit(
+            f"[bold green]Data Curation Complete[/bold green]\n"
+            f"  Input -> Kept: {rep.input_docs:,} -> [bold cyan]{rep.kept_docs:,}[/bold cyan]\n"
+            f"  Dropped:       len={rep.dropped_length}, quality={rep.dropped_quality}, "
+            f"exact_dup={rep.dropped_exact_dup}, minhash_dup={rep.dropped_near_dup}\n"
+            f"  PII Redacted:  {rep.pii_redactions}\n"
+            f"  Output:        {rep.output_path} ({rep.output_format})",
+            title="Mold Data Curator",
+        )
+    )
+
+
+@app.command("eval")
+def eval_cmd(
+    checkpoint_dir: Annotated[Path, typer.Argument(help="Checkpoint directory to evaluate")],
+    compare: Annotated[
+        Path | None, typer.Option("--compare", help="Optional base checkpoint for regression diff")
+    ] = None,
+    device: Annotated[Literal["auto", "cuda", "mps", "cpu"], typer.Option("--device")] = "auto",
+) -> None:
+    """Evaluate Perplexity, Bits-Per-Byte, and Log-Likelihood MCQ (with regression diff)."""
+    from mold_runtime import compare_checkpoints, evaluate_checkpoint
+
+    if compare is not None:
+        diff = compare_checkpoints(compare, checkpoint_dir, device_pref=device)
+        badge = (
+            "[bold red]REGRESSED[/bold red]" if diff.regressed else "[bold green]PASS[/bold green]"
+        )
+        console.print(
+            Panel.fit(
+                f"Status: {badge}\n"
+                f"  Perplexity: {diff.base_perplexity:.2f} -> {diff.candidate_perplexity:.2f} "
+                f"(delta {diff.perplexity_delta:+.2f})\n"
+                f"  Bits/Byte:  {diff.base_bpb:.3f} -> {diff.candidate_bpb:.3f} "
+                f"(delta {diff.bpb_delta:+.3f})\n"
+                f"  MCQ Acc:    {diff.base_mcq_accuracy:.1%} -> {diff.candidate_mcq_accuracy:.1%} "
+                f"(delta {diff.mcq_accuracy_delta:+.1%})",
+                title="Mold Regression Eval",
+            )
+        )
+        return
+
+    rep = evaluate_checkpoint(checkpoint_dir, device_pref=device)
+    console.print(
+        Panel.fit(
+            f"[bold]{rep.architecture_name}[/bold] ({rep.device}, {rep.elapsed_sec:.2f}s)\n"
+            f"  Perplexity:    [bold cyan]{rep.perplexity:.3f}[/bold cyan] "
+            f"(loss={rep.cross_entropy_loss:.4f})\n"
+            f"  Bits-Per-Byte: {rep.bits_per_byte:.4f} BPB "
+            f"({rep.eval_tokens} tok / {rep.eval_bytes} B)\n"
+            f"  MCQ Accuracy:  [bold]{rep.mcq_accuracy:.1%}[/bold] "
+            f"({rep.mcq_correct}/{rep.mcq_total})",
+            title="Mold Eval Report",
+        )
+    )
+
+
 if __name__ == "__main__":
     app()

@@ -20,15 +20,22 @@ from mold_core.ir import (
     SsmMixer,
 )
 from mold_runtime import (
+    CuratorConfig,
+    CuratorReport,
+    EvalReport,
     ExportArtifact,
     GenerationResult,
     LoraConfig,
     PostTrainResult,
     PretrainedImportResult,
     PretrainRunConfig,
+    RegressionComparison,
     TokenizeInspection,
     TokenizerManifest,
     TrainStepEvent,
+    compare_checkpoints,
+    curate_documents,
+    evaluate_checkpoint,
     export_gguf,
     export_safetensors_bundle,
     generate_with_logprobs,
@@ -123,6 +130,27 @@ class PostTrainRequest(BaseModel):
     lora_alpha: float = Field(default=16.0, gt=0)
     beta: float = Field(default=0.1, gt=0)
     group_size: int = Field(default=4, ge=2, le=16)
+    device: Literal["auto", "cuda", "mps", "cpu"] = "auto"
+
+
+class CurateRequest(BaseModel):
+    documents: list[str]
+    config: CuratorConfig = Field(default_factory=CuratorConfig)
+
+
+class CurateResponse(BaseModel):
+    report: CuratorReport
+    documents: list[str]
+
+
+class EvalRunRequest(BaseModel):
+    checkpoint_dir: str
+    device: Literal["auto", "cuda", "mps", "cpu"] = "auto"
+
+
+class EvalCompareRequest(BaseModel):
+    base_checkpoint: str
+    candidate_checkpoint: str
     device: Literal["auto", "cuda", "mps", "cpu"] = "auto"
 
 
@@ -424,6 +452,24 @@ def register_runtime_routes(app: FastAPI, runs_dir: Path) -> RuntimeManager:
             lr=req.lr,
             lora=lora_cfg,
             device_pref=req.device,
+        )
+
+    @app.post("/api/curate", response_model=CurateResponse)
+    def api_curate(req: CurateRequest) -> CurateResponse:
+        kept, report = curate_documents(req.documents, config=req.config)
+        return CurateResponse(report=report, documents=kept)
+
+    @app.post("/api/eval/run", response_model=EvalReport)
+    def api_eval_run(req: EvalRunRequest) -> EvalReport:
+        ckpt = Path(req.checkpoint_dir)
+        if not (ckpt / "model.safetensors").is_file():
+            raise HTTPException(status_code=404, detail=f"Checkpoint not found: {ckpt}")
+        return evaluate_checkpoint(ckpt, device_pref=req.device)
+
+    @app.post("/api/eval/compare", response_model=RegressionComparison)
+    def api_eval_compare(req: EvalCompareRequest) -> RegressionComparison:
+        return compare_checkpoints(
+            req.base_checkpoint, req.candidate_checkpoint, device_pref=req.device
         )
 
     return manager
