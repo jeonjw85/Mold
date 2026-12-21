@@ -7,11 +7,11 @@ import time
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from mold_core.analyzer import (
     HARDWARE_PROFILES,
@@ -106,6 +106,25 @@ def create_app(
         description="Local-first LLM Architecture Composer, Static Analyzer, and Codegen API",
     )
 
+    @app.exception_handler(FileNotFoundError)
+    async def _handle_not_found(_request: Request, exc: FileNotFoundError) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+    @app.exception_handler(ValueError)
+    async def _handle_value_error(_request: Request, exc: ValueError) -> JSONResponse:
+        return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+    @app.exception_handler(KeyError)
+    async def _handle_key_error(_request: Request, exc: KeyError) -> JSONResponse:
+        return JSONResponse(status_code=400, content={"detail": f"Missing key: {exc}"})
+
+    @app.exception_handler(Exception)
+    async def _handle_unexpected(_request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(
+            status_code=500,
+            content={"detail": f"{type(exc).__name__}: {exc}"},
+        )
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[
@@ -178,7 +197,13 @@ def create_app(
     @app.get("/api/workspace", response_model=WorkspaceResponse)
     def api_workspace() -> WorkspaceResponse:
         if resolved_arch_file is not None and resolved_arch_file.is_file():
-            spec = ArchitectureSpec.from_json_file(resolved_arch_file)
+            try:
+                spec = ArchitectureSpec.from_json_file(resolved_arch_file)
+            except (OSError, ValueError, ValidationError) as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Failed to load '{resolved_arch_file.name}': {exc}",
+                ) from exc
             return WorkspaceResponse(spec=spec, arch_file=str(resolved_arch_file))
         try:
             spec = get_preset(preset)
@@ -196,7 +221,13 @@ def create_app(
                 status_code=400,
                 detail="No arch.json file bound. Launch via `mold studio <path>` to save.",
             )
-        saved = req.spec.save_json(resolved_arch_file)
+        try:
+            saved = req.spec.save_json(resolved_arch_file)
+        except OSError as exc:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Failed to save '{resolved_arch_file}': {exc}",
+            ) from exc
         return {"saved": True, "arch_file": str(saved)}
 
     @app.post("/api/analyze", response_model=AnalysisReport)
@@ -285,19 +316,23 @@ def create_app(
 
     dist_dir = static_dir or _default_studio_dist()
     if dist_dir is not None and (dist_dir / "index.html").is_file():
-        assets_dir = dist_dir / "assets"
+        dist_root = dist_dir.resolve()
+        assets_dir = dist_root / "assets"
         if assets_dir.is_dir():
             app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="studio-assets")
 
-        index_html = dist_dir / "index.html"
+        index_html = dist_root / "index.html"
 
         @app.get("/{full_path:path}", include_in_schema=False)
         def serve_spa(full_path: str) -> FileResponse:
             if full_path.startswith("api/"):
                 raise HTTPException(status_code=404, detail="API route not found")
-            candidate = dist_dir / full_path
-            if full_path and candidate.is_file():
-                return FileResponse(candidate)
+            if full_path:
+                candidate = (dist_root / full_path).resolve()
+                if not candidate.is_relative_to(dist_root):
+                    raise HTTPException(status_code=404, detail="Not found")
+                if candidate.is_file():
+                    return FileResponse(candidate)
             return FileResponse(index_html)
 
     return app

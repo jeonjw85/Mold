@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from mold_core.ir import (
     ArchitectureSpec,
@@ -212,6 +213,25 @@ def _scale_spec_for_smoke(spec: ArchitectureSpec, vocab_size: int) -> Architectu
     return tiny
 
 
+def _safe_slug(name: str, fallback: str = "studio-run") -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("._-")
+    return cleaned or fallback
+
+
+def _require_checkpoint(path_str: str, *, require_tokenizer: bool = True) -> Path:
+    ckpt = Path(path_str)
+    required = ("model.safetensors", "config.json")
+    if require_tokenizer:
+        required = (*required, "tokenizer.json")
+    for fname in required:
+        if not (ckpt / fname).is_file():
+            raise HTTPException(
+                status_code=404,
+                detail=f"Checkpoint missing '{fname}': {ckpt}",
+            )
+    return ckpt
+
+
 def _parse_corpus_docs(corpus_text: str | None, use_sample: bool) -> list[str]:
     docs: list[str] = []
     if corpus_text and corpus_text.strip():
@@ -247,7 +267,10 @@ class RuntimeManager:
         mpath = self.default_tokenizer_dir / "manifest.json"
         if not mpath.is_file():
             return None
-        return TokenizerManifest.model_validate(json.loads(mpath.read_text(encoding="utf-8")))
+        try:
+            return TokenizerManifest.model_validate(json.loads(mpath.read_text(encoding="utf-8")))
+        except (OSError, json.JSONDecodeError, ValidationError):
+            return None
 
     def get_status(self) -> TrainJobStatus:
         with self._lock:
@@ -261,7 +284,8 @@ class RuntimeManager:
                     detail="A training job is already running. Stop it before starting a new run.",
                 )
 
-            run_id = f"{req.run_name}_{int(time.time())}"
+            safe_name = _safe_slug(req.run_name)
+            run_id = f"{safe_name}_{int(time.time())}"
             stop_ev = threading.Event()
             self._stop_event = stop_ev
 
@@ -276,7 +300,7 @@ class RuntimeManager:
             self._status = TrainJobStatus(
                 state="running",
                 run_id=run_id,
-                run_name=req.run_name,
+                run_name=safe_name,
                 architecture_name=effective_spec.name,
                 smoke_scaled=req.smoke_scale,
                 step=0,
@@ -285,25 +309,31 @@ class RuntimeManager:
             )
 
         def _worker_fn() -> None:
-            work_dir = self.runs_dir / run_id
-            work_dir.mkdir(parents=True, exist_ok=True)
-            corpus_paths: list[Path]
-            if req.dataset_path and Path(req.dataset_path).is_file():
-                corpus_paths = [Path(req.dataset_path)]
-            else:
-                corpus_docs = _parse_corpus_docs(req.corpus_text, req.use_sample_corpus)
-                corpus_file = work_dir / "corpus.txt"
-                corpus_file.write_text("\n\n".join(corpus_docs), encoding="utf-8")
-                corpus_paths = [corpus_file]
-
             def _on_step(ev: TrainStepEvent) -> None:
                 with self._lock:
                     self._status.step = ev.step
                     self._status.metrics.append(ev)
 
             try:
+                work_dir = (self.runs_dir / run_id).resolve()
+                if not work_dir.is_relative_to(self.runs_dir):
+                    raise ValueError(f"Invalid run directory path for '{run_id}'.")
+                work_dir.mkdir(parents=True, exist_ok=True)
+
+                corpus_paths: list[Path]
+                if req.dataset_path and req.dataset_path.strip():
+                    ds_path = Path(req.dataset_path.strip())
+                    if not ds_path.is_file():
+                        raise FileNotFoundError(f"Selected dataset not found: {ds_path}")
+                    corpus_paths = [ds_path]
+                else:
+                    corpus_docs = _parse_corpus_docs(req.corpus_text, req.use_sample_corpus)
+                    corpus_file = work_dir / "corpus.txt"
+                    corpus_file.write_text("\n\n".join(corpus_docs), encoding="utf-8")
+                    corpus_paths = [corpus_file]
+
                 cfg = PretrainRunConfig(
-                    run_name=req.run_name,
+                    run_name=safe_name,
                     max_steps=req.max_steps,
                     seq_len=req.seq_len,
                     micro_batch_size=req.micro_batch_size,
@@ -363,10 +393,15 @@ def register_runtime_routes(app: FastAPI, runs_dir: Path) -> RuntimeManager:
 
     @app.post("/api/tokenizer/train", response_model=TokenizerTrainResponse)
     def api_tokenizer_train(req: TokenizerTrainRequest) -> TokenizerTrainResponse:
-        if req.dataset_path and Path(req.dataset_path).is_file():
-            docs = list(iter_corpus_texts([Path(req.dataset_path)]))
+        if req.dataset_path and req.dataset_path.strip():
+            ds_path = Path(req.dataset_path.strip())
+            if not ds_path.is_file():
+                raise HTTPException(status_code=404, detail=f"Dataset not found: {ds_path}")
+            docs = list(iter_corpus_texts([ds_path]))
         else:
             docs = _parse_corpus_docs(req.corpus_text, req.use_sample_corpus)
+        if not docs:
+            raise HTTPException(status_code=400, detail="Corpus is empty; cannot train tokenizer.")
         tok, manifest = train_bpe_tokenizer(
             docs, manager.default_tokenizer_dir, vocab_size=req.vocab_size
         )
@@ -407,9 +442,7 @@ def register_runtime_routes(app: FastAPI, runs_dir: Path) -> RuntimeManager:
 
     @app.post("/api/playground/generate", response_model=GenerationResult)
     def api_playground_generate(req: PlaygroundGenerateRequest) -> GenerationResult:
-        ckpt = Path(req.checkpoint_dir)
-        if not (ckpt / "model.safetensors").is_file():
-            raise HTTPException(status_code=404, detail=f"Checkpoint not found: {ckpt}")
+        ckpt = _require_checkpoint(req.checkpoint_dir, require_tokenizer=True)
         return generate_with_logprobs(
             checkpoint_dir=ckpt,
             prompt=req.prompt,
@@ -420,9 +453,7 @@ def register_runtime_routes(app: FastAPI, runs_dir: Path) -> RuntimeManager:
 
     @app.post("/api/export", response_model=ExportArtifact)
     def api_export(req: ExportRequest) -> ExportArtifact:
-        ckpt = Path(req.checkpoint_dir)
-        if not (ckpt / "model.safetensors").is_file():
-            raise HTTPException(status_code=404, detail=f"Checkpoint not found: {ckpt}")
+        ckpt = _require_checkpoint(req.checkpoint_dir, require_tokenizer=False)
         out_root = ckpt.parent / "exports"
         if req.format == "safetensors":
             return export_safetensors_bundle(ckpt, out_root / "safetensors")
@@ -439,9 +470,7 @@ def register_runtime_routes(app: FastAPI, runs_dir: Path) -> RuntimeManager:
 
     @app.post("/api/posttrain/run", response_model=PostTrainResult)
     def api_posttrain_run(req: PostTrainRequest) -> PostTrainResult:
-        ckpt = Path(req.checkpoint_dir)
-        if not (ckpt / "model.safetensors").is_file():
-            raise HTTPException(status_code=404, detail=f"Checkpoint not found: {ckpt}")
+        ckpt = _require_checkpoint(req.checkpoint_dir, require_tokenizer=True)
         out_dir = manager.runs_dir / f"posttrain_{req.method}_{int(time.time())}"
         lora_cfg = (
             LoraConfig(rank=req.lora_rank, alpha=req.lora_alpha) if req.lora_rank > 0 else None
@@ -482,16 +511,14 @@ def register_runtime_routes(app: FastAPI, runs_dir: Path) -> RuntimeManager:
 
     @app.post("/api/eval/run", response_model=EvalReport)
     def api_eval_run(req: EvalRunRequest) -> EvalReport:
-        ckpt = Path(req.checkpoint_dir)
-        if not (ckpt / "model.safetensors").is_file():
-            raise HTTPException(status_code=404, detail=f"Checkpoint not found: {ckpt}")
+        ckpt = _require_checkpoint(req.checkpoint_dir, require_tokenizer=True)
         return evaluate_checkpoint(ckpt, device_pref=req.device)
 
     @app.post("/api/eval/compare", response_model=RegressionComparison)
     def api_eval_compare(req: EvalCompareRequest) -> RegressionComparison:
-        return compare_checkpoints(
-            req.base_checkpoint, req.candidate_checkpoint, device_pref=req.device
-        )
+        base_ckpt = _require_checkpoint(req.base_checkpoint, require_tokenizer=True)
+        cand_ckpt = _require_checkpoint(req.candidate_checkpoint, require_tokenizer=True)
+        return compare_checkpoints(base_ckpt, cand_ckpt, device_pref=req.device)
 
     @app.get("/api/collect/presets", response_model=list[HfDatasetPreset])
     def api_collect_presets() -> list[HfDatasetPreset]:
