@@ -141,6 +141,7 @@ def _render_model_py(spec: ArchitectureSpec) -> str:
         "max_seq_len": spec.max_seq_len,
         "d_model": spec.d_model,
         "tie_word_embeddings": spec.tie_word_embeddings,
+        "embed_scale": spec.embed_scale,
         "emb_dropout": spec.emb_dropout,
         "pos_encoding": spec.pos_encoding.model_dump(),
         "final_norm": spec.final_norm.model_dump(),
@@ -618,6 +619,7 @@ class MoldLLM(nn.Module):
         pos_cfg: dict[str, Any] = self.config["pos_encoding"]
 
         self.tok_emb = nn.Embedding(vocab_size, d_model)
+        self.embed_scale: float | None = self.config.get("embed_scale")
         self.pos_emb = (
             nn.Embedding(max_seq_len, d_model) if pos_cfg["type"] == "learned_abs" else None
         )
@@ -657,6 +659,8 @@ class MoldLLM(nn.Module):
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
         bsz, seq_len = input_ids.shape
         x = self.tok_emb(input_ids)
+        if self.embed_scale is not None:
+            x = x * self.embed_scale
         if self.pos_emb is not None:
             positions = torch.arange(seq_len, device=input_ids.device)
             x = x + self.pos_emb(positions)[None, :, :]
@@ -673,7 +677,7 @@ class MoldLLM(nn.Module):
         loss: torch.Tensor | None = None
         if targets is not None:
             loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1))
-            if total_aux is not None:
+            if total_aux is not None and self.training:
                 loss = loss + total_aux
         return logits, loss
 

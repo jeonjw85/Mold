@@ -7,11 +7,13 @@ Hugging Face Llama/Qwen/Mistral Safetensors weights into native Mold checkpoints
 from __future__ import annotations
 
 import json
+import math
 import re
 import shutil
 from pathlib import Path
 from typing import Any
 
+import torch
 from pydantic import BaseModel, Field
 from safetensors import safe_open
 from safetensors.torch import load_model, save_file
@@ -43,6 +45,12 @@ class PretrainedImportResult(BaseModel):
 def import_hf_config(hf_cfg: dict[str, Any], name: str | None = None) -> ArchitectureSpec:
     """Convert a Hugging Face `config.json` dict into a native Mold `ArchitectureSpec`."""
     model_type = str(hf_cfg.get("model_type", "llama")).lower()
+    if model_type in ("gemma2", "gemma3"):
+        raise ValueError(
+            f"HF model_type='{model_type}' (logit softcapping & extra post-norms) is not yet "
+            "supported for exact weight import. Supported families: llama, mistral, qwen2, "
+            "qwen3, gemma, gpt2."
+        )
     arch_name = name or str(hf_cfg.get("_name_or_path", f"hf-{model_type}")).split("/")[-1]
 
     if model_type == "gpt2":
@@ -108,6 +116,7 @@ def import_hf_config(hf_cfg: dict[str, Any], name: str | None = None) -> Archite
 
     act_raw = str(hf_cfg.get("hidden_act", "silu")).lower()
     act = "geglu" if "gelu" in act_raw else "swiglu"
+    embed_scale = math.sqrt(d_model) if model_type == "gemma" else None
 
     return ArchitectureSpec(
         name=arch_name,
@@ -118,6 +127,7 @@ def import_hf_config(hf_cfg: dict[str, Any], name: str | None = None) -> Archite
         max_seq_len=max_seq,
         d_model=d_model,
         tie_word_embeddings=bool(hf_cfg.get("tie_word_embeddings", False)),
+        embed_scale=embed_scale,
         pos_encoding=PosEncodingConfig(
             type="rope", rope_theta=rope_theta, rope_style="neox"
         ),
@@ -149,6 +159,64 @@ def import_hf_config(hf_cfg: dict[str, Any], name: str | None = None) -> Archite
 
 
 _LAYER_RE = re.compile(r"^model\.layers\.(\d+)\.(.+)$")
+_GPT2_LAYER_RE = re.compile(r"^(?:transformer\.)?h\.(\d+)\.(.+)$")
+
+
+def _remap_gpt2_tensor(
+    hf_key: str, tensor: torch.Tensor, tied: bool
+) -> dict[str, torch.Tensor] | None:
+    """Map HF GPT-2 (Conv1D transposed + fused QKV) tensor into Mold `nn.Linear` layout."""
+    key = hf_key.removeprefix("transformer.")
+    if key == "wte.weight":
+        return {"tok_emb.weight": tensor}
+    if key == "wpe.weight":
+        return {"pos_emb.weight": tensor}
+    if key == "ln_f.weight":
+        return {"final_norm.weight": tensor}
+    if key == "ln_f.bias":
+        return {"final_norm.bias": tensor}
+    if key == "lm_head.weight":
+        return None if tied else {"lm_head.weight": tensor}
+
+    m = _GPT2_LAYER_RE.match(hf_key)
+    if not m:
+        return None
+    layer_idx, rest = m.group(1), m.group(2)
+    if rest in ("attn.bias", "attn.masked_bias"):
+        return None
+    direct = {
+        "ln_1.weight": f"blocks.{layer_idx}.norm1.weight",
+        "ln_1.bias": f"blocks.{layer_idx}.norm1.bias",
+        "ln_2.weight": f"blocks.{layer_idx}.norm2.weight",
+        "ln_2.bias": f"blocks.{layer_idx}.norm2.bias",
+        "attn.c_proj.bias": f"blocks.{layer_idx}.mixer.o_proj.bias",
+        "mlp.c_fc.bias": f"blocks.{layer_idx}.ffn.up_proj.bias",
+        "mlp.c_proj.bias": f"blocks.{layer_idx}.ffn.down_proj.bias",
+    }
+    if rest in direct:
+        return {direct[rest]: tensor}
+    if rest == "attn.c_attn.weight":
+        # Conv1D shape (d_model, 3 * d_model) -> 3x Linear (d_model, d_model)
+        q, k, v = tensor.chunk(3, dim=1)
+        return {
+            f"blocks.{layer_idx}.mixer.q_proj.weight": q.T.contiguous(),
+            f"blocks.{layer_idx}.mixer.k_proj.weight": k.T.contiguous(),
+            f"blocks.{layer_idx}.mixer.v_proj.weight": v.T.contiguous(),
+        }
+    if rest == "attn.c_attn.bias":
+        q, k, v = tensor.chunk(3, dim=0)
+        return {
+            f"blocks.{layer_idx}.mixer.q_proj.bias": q.contiguous(),
+            f"blocks.{layer_idx}.mixer.k_proj.bias": k.contiguous(),
+            f"blocks.{layer_idx}.mixer.v_proj.bias": v.contiguous(),
+        }
+    if rest == "attn.c_proj.weight":
+        return {f"blocks.{layer_idx}.mixer.o_proj.weight": tensor.T.contiguous()}
+    if rest == "mlp.c_fc.weight":
+        return {f"blocks.{layer_idx}.ffn.up_proj.weight": tensor.T.contiguous()}
+    if rest == "mlp.c_proj.weight":
+        return {f"blocks.{layer_idx}.ffn.down_proj.weight": tensor.T.contiguous()}
+    return None
 
 
 def _map_hf_key_to_mold(hf_key: str, tied: bool) -> str | None:
@@ -212,11 +280,28 @@ def import_hf_checkpoint(
     for sf in shard_files:
         with safe_open(str(sf), framework="pt", device="cpu") as fh:
             for key in fh.keys():
+                if model_type == "gpt2":
+                    mapped = _remap_gpt2_tensor(
+                        key, fh.get_tensor(key), tied=spec.tie_word_embeddings
+                    )
+                    if not mapped:
+                        skipped.append(key)
+                    else:
+                        remapped.update(mapped)
+                    continue
+
                 mold_key = _map_hf_key_to_mold(key, tied=spec.tie_word_embeddings)
                 if mold_key is None:
                     skipped.append(key)
                     continue
-                remapped[mold_key] = fh.get_tensor(key)
+                tensor = fh.get_tensor(key)
+                # Gemma RMSNorm uses (1 + weight); fold +1.0 into standard RMSNorm weight
+                if model_type == "gemma" and (
+                    mold_key == "final_norm.weight"
+                    or mold_key.endswith((".norm1.weight", ".norm2.weight"))
+                ):
+                    tensor = (tensor.float() + 1.0).to(tensor.dtype)
+                remapped[mold_key] = tensor
 
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)

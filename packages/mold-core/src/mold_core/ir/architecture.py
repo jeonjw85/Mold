@@ -166,6 +166,7 @@ class ArchitectureSpec(BaseModel):
     max_seq_len: int = Field(gt=0)
     d_model: int = Field(gt=0)
     tie_word_embeddings: bool = True
+    embed_scale: float | None = Field(default=None, gt=0)
     emb_dropout: float = Field(default=0.0, ge=0.0, lt=1.0)
     pos_encoding: PosEncodingConfig = Field(default_factory=PosEncodingConfig)
     final_norm: NormConfig = Field(default_factory=NormConfig)

@@ -107,12 +107,21 @@ def resolve_precision(
     requested: Literal["auto", "bf16", "fp16", "fp32"],
     device: torch.device,
 ) -> Literal["bf16", "fp16", "fp32"]:
-    if requested != "auto":
-        return requested
-    if device.type == "cuda":
-        return "bf16" if torch.cuda.is_bf16_supported() else "fp16"
-    # FP32 on MPS/CPU guarantees deterministic, NaN-free local prototyping on small models
-    return "fp32"
+    if requested == "auto":
+        if device.type == "cuda":
+            return "bf16" if torch.cuda.is_bf16_supported() else "fp16"
+        # FP32 on MPS/CPU guarantees deterministic, NaN-free local prototyping on small models
+        return "fp32"
+    if requested == "fp16" and device.type != "cuda":
+        # FP16 autocast + GradScaler is CUDA-only; report actual fp32 cleanly instead of lying
+        return "fp32"
+    if requested == "bf16" and device.type == "mps":
+        try:
+            with torch.autocast(device_type="mps", dtype=torch.bfloat16):
+                _ = torch.zeros(1, device="mps") + 1.0
+        except (RuntimeError, TypeError):
+            return "fp32"
+    return requested
 
 
 def compute_lr(

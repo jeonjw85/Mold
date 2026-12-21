@@ -143,6 +143,8 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
             self.yarn_scale = pos_cfg.yarn_scale
             self.rope_style = pos_cfg.rope_style
             self.qk_norm = cfg.qk_norm
+            self.dropout_p = cfg.dropout
+            self.attn_drop = nn.Dropout(cfg.dropout) if cfg.dropout > 0.0 else None
 
             q_dim = self.n_heads * self.head_dim
             kv_dim = self.n_kv_heads * self.head_dim
@@ -186,8 +188,24 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
             elif self.sliding_window is not None and self.sliding_window < seq_len:
                 mask = build_causal_mask(seq_len, self.sliding_window, x.dtype)
 
-            # Native Apple Metal fused SDPA supports GQA/MQA natively!
-            y = mx.fast.scaled_dot_product_attention(q, k, v, scale=self.scale, mask=mask)
+            # Use Metal fused SDPA when dropout is inactive; fallback to manual SDPA for dropout
+            if self.attn_drop is not None and self.training:
+                if self.n_kv_heads != self.n_heads:
+                    rep = self.n_heads // self.n_kv_heads
+                    k_exp = mx.repeat(k, rep, axis=1)
+                    v_exp = mx.repeat(v, rep, axis=1)
+                else:
+                    k_exp, v_exp = k, v
+                scores = (q @ k_exp.transpose(0, 1, 3, 2)) * self.scale
+                if isinstance(mask, str) and mask == "causal":
+                    scores = scores + build_causal_mask(seq_len, None, scores.dtype)
+                else:
+                    scores = scores + mask
+                probs = mx.softmax(scores, axis=-1)
+                probs = self.attn_drop(probs)
+                y = probs @ v_exp
+            else:
+                y = mx.fast.scaled_dot_product_attention(q, k, v, scale=self.scale, mask=mask)
             y = y.transpose(0, 2, 1, 3).reshape(bsz, seq_len, self.n_heads * self.head_dim)
             return self.o_proj(y)
 
@@ -421,6 +439,7 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
         def __init__(self, arch: ArchitectureSpec) -> None:
             super().__init__()
             self.tie_word_embeddings = arch.tie_word_embeddings
+            self.embed_scale = arch.embed_scale
             self.max_seq_len = arch.max_seq_len
             self.vocab_size = arch.vocab_size
             self.tok_emb = nn.Embedding(arch.vocab_size, arch.d_model)
@@ -429,6 +448,7 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
                 if arch.pos_encoding.type == "learned_abs"
                 else None
             )
+            self.emb_drop = nn.Dropout(arch.emb_dropout) if arch.emb_dropout > 0.0 else None
             self.blocks = [
                 MLXBlock(arch.d_model, blk, arch.pos_encoding)
                 for _, _, blk in arch.iter_blocks()
@@ -443,8 +463,12 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
         def __call__(self, input_ids: Any) -> tuple[Any, Any | None]:
             _, seq_len = input_ids.shape
             x = self.tok_emb(input_ids)
+            if self.embed_scale is not None:
+                x = x * self.embed_scale
             if self.pos_emb is not None:
                 x = x + self.pos_emb(mx.arange(seq_len))[None, :, :]
+            if self.emb_drop is not None:
+                x = self.emb_drop(x)
 
             total_aux = None
             for blk in self.blocks:
@@ -558,18 +582,22 @@ def run_mlx_pretrain(
     loss_and_grad = nn.value_and_grad(model, loss_fn)
 
     def eval_val() -> float:
+        model.eval()
         eval_rng = np.random.default_rng(1337)
         vals = []
         for _ in range(config.eval_batches):
             vx, vy = sample_batch(val_data, eval_rng)
-            vl = loss_fn(model, vx, vy)
+            logits, _ = model(vx)
+            vl = mx.mean(nn.losses.cross_entropy(logits, vy))
             mx.eval(vl)
             vals.append(float(vl.item()))
+        model.train()
         return sum(vals) / max(1, len(vals))
 
     def sample_gen() -> str:
         if config.sample_tokens <= 0:
             return ""
+        model.eval()
         enc = tokenizer.encode(config.sample_prompt)
         ids = list(enc.ids or [0])
         for _ in range(config.sample_tokens):
@@ -578,6 +606,7 @@ def run_mlx_pretrain(
             next_logits = logits[0, -1, :] / 0.8
             next_id = int(mx.random.categorical(next_logits).item())
             ids.append(next_id)
+        model.train()
         return tokenizer.decode(ids, skip_special_tokens=True)
 
     run_dir = Path(config.output_dir)
@@ -588,7 +617,10 @@ def run_mlx_pretrain(
         config.model_dump_json(indent=2) + "\n", encoding="utf-8"
     )
 
-    tokens_per_step = config.micro_batch_size * eff_seq_len
+    from mlx.utils import tree_map
+
+    model.train()
+    tokens_per_step = config.micro_batch_size * eff_seq_len * config.grad_accum_steps
     tokens_seen = 0
     events: list[TrainStepEvent] = []
     last_loss = 0.0
@@ -614,13 +646,28 @@ def run_mlx_pretrain(
         )
         optimizer.learning_rate = lr
 
-        bx, by = sample_batch(train_data, np_rng)
-        loss, grads = loss_and_grad(model, bx, by)
-        grads, grad_norm_arr = optim.clip_grad_norm(grads, max_norm=config.max_grad_norm)
-        optimizer.update(model, grads)
-        mx.eval(model.parameters(), optimizer.state, loss, grad_norm_arr)
+        accum_grads: Any = None
+        accum_loss = 0.0
+        for _ in range(config.grad_accum_steps):
+            bx, by = sample_batch(train_data, np_rng)
+            loss, grads = loss_and_grad(model, bx, by)
+            mx.eval(loss, grads)
+            accum_loss += float(loss.item()) / config.grad_accum_steps
+            if config.grad_accum_steps == 1:
+                accum_grads = grads
+            else:
+                scaled_g = tree_map(lambda g: g / config.grad_accum_steps, grads)
+                accum_grads = (
+                    scaled_g
+                    if accum_grads is None
+                    else tree_map(lambda a, b: a + b, accum_grads, scaled_g)
+                )
 
-        loss_val = float(loss.item())
+        grads, grad_norm_arr = optim.clip_grad_norm(accum_grads, max_norm=config.max_grad_norm)
+        optimizer.update(model, grads)
+        mx.eval(model.parameters(), optimizer.state, grad_norm_arr)
+
+        loss_val = accum_loss
         grad_norm_val = float(grad_norm_arr.item())
         if not math.isfinite(loss_val) or not math.isfinite(grad_norm_val):
             raise RuntimeError(
