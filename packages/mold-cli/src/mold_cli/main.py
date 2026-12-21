@@ -416,5 +416,58 @@ def schema(
         typer.echo(payload)
 
 
+@app.command()
+def studio(
+    target: Annotated[
+        str | None,
+        typer.Argument(help="Optional path to arch.json, mold.yaml, directory, or preset name"),
+    ] = None,
+    host: Annotated[str, typer.Option("--host")] = "127.0.0.1",
+    port: Annotated[int, typer.Option("--port", "-p")] = 8420,
+    preset: Annotated[
+        str, typer.Option("--preset", help="Default preset when no file is given")
+    ] = "deepseek-mla-300m",
+    open_browser: Annotated[bool, typer.Option("--open/--no-open")] = True,
+) -> None:
+    """Launch Mold Studio visual architecture composer and live pre-flight analyzer."""
+    import threading
+    import webbrowser
+
+    import uvicorn
+
+    from mold_server import create_app
+
+    arch_file: Path | None = None
+    selected_preset = preset
+
+    if target is not None:
+        if target in PRESETS:
+            selected_preset = target
+        else:
+            path = Path(target)
+            if path.is_dir():
+                arch_file = path / "arch.json"
+            elif path.suffix in (".yaml", ".yml"):
+                proj = MoldProjectSpec.from_yaml_file(path)
+                arch_file = (path.parent / proj.model.arch).resolve()
+            else:
+                arch_file = path.resolve()
+
+    fastapi_app = create_app(arch_file=arch_file, preset=selected_preset)
+    url = f"http://{host}:{port}"
+    console.print(
+        Panel.fit(
+            f"[bold cyan]Mold Studio[/bold cyan] running at [bold]{url}[/bold]\n"
+            f"  Source: {arch_file if arch_file else f'preset:{selected_preset}'}\n"
+            f"  Press Ctrl+C to stop.",
+            title="Mold Studio",
+        )
+    )
+    if open_browser:
+        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+
+    uvicorn.run(fastapi_app, host=host, port=port, log_level="warning")
+
+
 if __name__ == "__main__":
     app()

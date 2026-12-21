@@ -1,0 +1,20 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mold-server"
+version = "0.1.0"
+description = "Local FastAPI daemon bridging Mold Studio UI and mold-core"
+requires-python = ">=3.11"
+dependencies = [
+    "mold-core",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mold_server"]
+
+[tool.uv.sources]
+mold-core = { workspace = true }
