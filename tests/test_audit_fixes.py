@@ -647,3 +647,172 @@ def test_qknorm_eps_smoke_embed_scale_cors_and_posttrain_stop(tmp_path: Path) ->
         stop_event=stop_ev,
     )
     assert stopped.steps_completed == 0
+
+
+def test_gemma_logits_parity_q8_dequant_lora_freeze_korean_bpb_and_cuda_bf16(
+    tmp_path: Path,
+) -> None:
+    import struct
+
+    import numpy as np
+    import torch.nn.functional as F
+
+    from mold_runtime.eval_suite import _exact_scored_token_bytes
+    from mold_runtime.export import _is_llama_gguf_compatible, _quantize_q8_0
+    from mold_runtime.lora import merge_lora
+
+    # 1. GGUF qk_norm=True must NOT claim llama.cpp `llama` architecture
+    spec_qknorm = _tiny_llama()
+    spec_qknorm.stages[0].blocks[0].mixer.qk_norm = True  # type: ignore[union-attr]
+    assert _is_llama_gguf_compatible(spec_qknorm) is False
+    assert _is_llama_gguf_compatible(_tiny_llama()) is True
+
+    # 2. Q8_0 exact block dequantization matches GGML 34-byte block_q8_0 spec
+    rng = np.random.default_rng(7)
+    weights = rng.normal(0.0, 1.0, size=(4, 64)).astype(np.float32)
+    q8_bytes = _quantize_q8_0(weights)
+    assert len(q8_bytes) == (weights.size // 32) * 34
+    deq_blocks = []
+    for off in range(0, len(q8_bytes), 34):
+        (scale,) = struct.unpack_from("<e", q8_bytes, off)
+        quants = np.frombuffer(q8_bytes[off + 2 : off + 34], dtype=np.int8).astype(np.float32)
+        deq_blocks.append(quants * float(scale))
+    reconstructed = np.concatenate(deq_blocks).reshape(weights.shape)
+    assert np.max(np.abs(reconstructed - weights)) < 0.025
+
+    # 3. Gemma exact forward logits parity (RMSNorm(1+w), sqrt(d_model), gelu_pytorch_tanh, neox)
+    d, inter, vocab, seq, n_heads = 32, 64, 128, 16, 2
+    head_dim = d // n_heads
+    torch.manual_seed(42)
+    gemma_dir = tmp_path / "gemma_logits"
+    gemma_dir.mkdir()
+    (gemma_dir / "config.json").write_text(
+        json.dumps(
+            {
+                "model_type": "gemma",
+                "vocab_size": vocab,
+                "max_position_embeddings": seq,
+                "hidden_size": d,
+                "intermediate_size": inter,
+                "num_hidden_layers": 1,
+                "num_attention_heads": n_heads,
+                "num_key_value_heads": n_heads,
+                "rms_norm_eps": 1e-6,
+                "rope_theta": 10000.0,
+                "hidden_act": "gelu_pytorch_tanh",
+                "tie_word_embeddings": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+    gw = {
+        "model.embed_tokens.weight": torch.randn(vocab, d) * 0.1,
+        "model.norm.weight": torch.randn(d) * 0.1,
+        "model.layers.0.input_layernorm.weight": torch.randn(d) * 0.1,
+        "model.layers.0.post_attention_layernorm.weight": torch.randn(d) * 0.1,
+        "model.layers.0.self_attn.q_proj.weight": torch.randn(d, d) * 0.1,
+        "model.layers.0.self_attn.k_proj.weight": torch.randn(d, d) * 0.1,
+        "model.layers.0.self_attn.v_proj.weight": torch.randn(d, d) * 0.1,
+        "model.layers.0.self_attn.o_proj.weight": torch.randn(d, d) * 0.1,
+        "model.layers.0.mlp.gate_proj.weight": torch.randn(inter, d) * 0.1,
+        "model.layers.0.mlp.up_proj.weight": torch.randn(inter, d) * 0.1,
+        "model.layers.0.mlp.down_proj.weight": torch.randn(d, inter) * 0.1,
+    }
+    save_file(gw, str(gemma_dir / "model.safetensors"))
+    imp = import_hf_checkpoint(gemma_dir, tmp_path / "gemma_mold")
+    gspec = ArchitectureSpec.from_json_file(Path(imp.checkpoint_dir) / "config.json")
+    assert gspec.stages[0].blocks[0].ffn.activation == "geglu_tanh"
+
+    from safetensors.torch import load_model
+
+    gmodel, _ = instantiate_model_from_spec(gspec)
+    load_model(gmodel, str(Path(imp.checkpoint_dir) / "model.safetensors"))
+    gmodel.eval()
+
+    ids = torch.tensor([[3, 17, 42, 9]], dtype=torch.long)
+    with torch.no_grad():
+        mold_logits, _ = gmodel(ids)
+
+        # Reference HF Gemma forward pass from raw `gw`
+        def _gemma_rms(x_in: torch.Tensor, w_raw: torch.Tensor) -> torch.Tensor:
+            inv = (x_in.float().pow(2).mean(-1, keepdim=True) + 1e-6).rsqrt()
+            return (x_in.float() * inv).to(x_in.dtype) * (1.0 + w_raw)
+
+        h = F.embedding(ids, gw["model.embed_tokens.weight"]) * math.sqrt(d)
+        h_n = _gemma_rms(h, gw["model.layers.0.input_layernorm.weight"])
+        q = (
+            F.linear(h_n, gw["model.layers.0.self_attn.q_proj.weight"])
+            .view(1, 4, n_heads, head_dim)
+            .transpose(1, 2)
+        )
+        k = (
+            F.linear(h_n, gw["model.layers.0.self_attn.k_proj.weight"])
+            .view(1, 4, n_heads, head_dim)
+            .transpose(1, 2)
+        )
+        v = (
+            F.linear(h_n, gw["model.layers.0.self_attn.v_proj.weight"])
+            .view(1, 4, n_heads, head_dim)
+            .transpose(1, 2)
+        )
+        inv_f = 1.0 / (10000.0 ** (torch.arange(0, head_dim, 2, dtype=torch.float32) / head_dim))
+        frq = torch.outer(torch.arange(4, dtype=torch.float32), inv_f)
+        cs, sn = frq.cos()[None, None, :, :], frq.sin()[None, None, :, :]
+        half = head_dim // 2
+        q = torch.cat(
+            [q[..., :half] * cs - q[..., half:] * sn, q[..., half:] * cs + q[..., :half] * sn],
+            dim=-1,
+        )
+        k = torch.cat(
+            [k[..., :half] * cs - k[..., half:] * sn, k[..., half:] * cs + k[..., :half] * sn],
+            dim=-1,
+        )
+        attn = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+        attn = attn.transpose(1, 2).reshape(1, 4, d)
+        h = h + F.linear(attn, gw["model.layers.0.self_attn.o_proj.weight"])
+        h_n2 = _gemma_rms(h, gw["model.layers.0.post_attention_layernorm.weight"])
+        gate = F.gelu(
+            F.linear(h_n2, gw["model.layers.0.mlp.gate_proj.weight"]), approximate="tanh"
+        )
+        up = F.linear(h_n2, gw["model.layers.0.mlp.up_proj.weight"])
+        h = h + F.linear(gate * up, gw["model.layers.0.mlp.down_proj.weight"])
+        ref_logits = F.linear(
+            _gemma_rms(h, gw["model.norm.weight"]), gw["model.embed_tokens.weight"]
+        )
+
+    assert torch.allclose(mold_logits, ref_logits, atol=1e-5)
+
+    # 4. LoRA merge preserves frozen base `requires_grad=False` by default
+    m_lora, _ = instantiate_model_from_spec(_tiny_llama(d_model=32, seq_len=16))
+    inject_lora(m_lora, LoraConfig(rank=4, alpha=8.0))
+    merge_lora(m_lora)
+    assert not any(p.requires_grad for p in m_lora.parameters())
+
+    # 5. Eval BPB exact byte count on split Korean multibyte UTF-8 tokens (no U+FFFD inflation)
+    tok, _ = train_bpe_tokenizer(["ascii only sample text"], tmp_path / "byte_tok", vocab_size=260)
+    enc = tok.encode("생성형")  # 3 Korean chars = 9 UTF-8 bytes -> 9 single-byte tokens
+    assert len(enc.ids) == 9
+    assert _exact_scored_token_bytes(tok, enc.ids[1:], enc.tokens[1:]) == 8
+
+    # 6. Explicit CUDA bf16 falls back to fp16 when GPU lacks bf16 support
+    with patch("torch.cuda.is_bf16_supported", return_value=False):
+        assert resolve_precision("bf16", torch.device("cuda")) == "fp16"
+
+    # 7. mold.yaml missing SFT dataset raises FileNotFoundError when use_sample_corpus=False
+    pdir = tmp_path / "proj_missing_sft"
+    (pdir / "data" / "raw").mkdir(parents=True)
+    (pdir / "data" / "raw" / "c.txt").write_text("Transformers pretrain corpus text.\n\n" * 40)
+    _tiny_llama(d_model=64, seq_len=24).save_json(pdir / "arch.json")
+    proj = MoldProjectSpec(
+        project="missing-sft",
+        model=ModelSourceConfig(source="scratch", arch="./arch.json"),
+        pipeline=[
+            TokenizerStageConfig(vocab_size=512, input="./data/raw/*.txt"),
+            DataPrepStageConfig(seq_len=16, input="./data/raw/*.txt"),
+            PretrainStageConfig(micro_batch_size=2, grad_accum_steps=1, max_tokens=64),
+            SftStageConfig(dataset="./data/does_not_exist.jsonl", max_steps=1),
+        ],
+    )
+    ypath = proj.save_yaml(pdir / "mold.yaml")
+    with pytest.raises(FileNotFoundError, match="Post-training dataset not found"):
+        run_project_pipeline(ypath, max_steps_override=1, use_sample_corpus=False, device="cpu")
