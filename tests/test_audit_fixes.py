@@ -589,3 +589,61 @@ def test_generate_safe_mla_asymmetric_rope_and_mlx_moe_tie_free() -> None:
         # With 4-way tie: p_i = 0.25 for all i, exact top_k=2 => sum(f_i) == 1.0 =>
         # aux = coef * E * sum(f_i * 0.25) = 0.1 * 4 * 0.25 = 0.10 (NOT 0.20 from 4-expert tie!)
         assert float(aux.item()) == pytest.approx(0.1, abs=1e-4)
+
+
+def test_qknorm_eps_smoke_embed_scale_cors_and_posttrain_stop(tmp_path: Path) -> None:
+    import threading
+
+    from mold_server.runtime_routes import _scale_spec_for_smoke, _unique_tag
+
+    # #6 QK-Norm eps follows block.norm.eps (critical for Qwen3 rms_norm_eps=1e-6)
+    spec = _tiny_llama(d_model=64, seq_len=32)
+    spec.stages[0].blocks[0].norm = NormConfig(type="rms_norm", eps=1e-6)
+    spec.stages[0].blocks[0].mixer.qk_norm = True  # type: ignore[union-attr]
+    pt_model, _ = instantiate_model_from_spec(spec)
+    assert pt_model.blocks[0].mixer.q_norm.eps == pytest.approx(1e-6)
+    assert pt_model.blocks[0].mixer.k_norm.eps == pytest.approx(1e-6)
+    if mlx_available():
+        mlx_m = build_mlx_model(spec)
+        assert mlx_m.blocks[0].mixer.q_norm.eps == pytest.approx(1e-6)
+
+    # #10 Smoke-scale rescales embed_scale proportionally to sqrt(d_model) & unique dir tags
+    big = get_preset("llama-150m").model_copy(deep=True)
+    big.embed_scale = math.sqrt(big.d_model)
+    smoked = _scale_spec_for_smoke(big, vocab_size=512)
+    assert smoked.embed_scale == pytest.approx(math.sqrt(smoked.d_model))
+    tags = {_unique_tag() for _ in range(10)}
+    assert len(tags) == 10
+
+    # #12 Dynamic localhost/127.0.0.1 CORS allows arbitrary local ports (e.g. 8421)
+    client = TestClient(create_app(runs_dir=tmp_path / "runs"))
+    ok_cors = client.get("/api/health", headers={"Origin": "http://127.0.0.1:8421"})
+    assert ok_cors.headers.get("access-control-allow-origin") == "http://127.0.0.1:8421"
+    bad_cors = client.get("/api/health", headers={"Origin": "https://evil.example.com"})
+    assert "access-control-allow-origin" not in bad_cors.headers
+
+    # #11 Cooperative stop_event halts SFT cleanly before running steps
+    build = run_e2e_build(
+        spec=_tiny_llama(d_model=64, seq_len=24),
+        work_dir=tmp_path / "b",
+        vocab_size=512,
+        train_config=PretrainRunConfig(
+            device="cpu",
+            max_steps=2,
+            seq_len=16,
+            micro_batch_size=2,
+            eval_interval=2,
+            sample_tokens=0,
+        ),
+        export_gguf_dtype=None,
+    )
+    stop_ev = threading.Event()
+    stop_ev.set()
+    stopped = run_sft(
+        build.training.checkpoint_dir,
+        tmp_path / "sft_stopped",
+        max_steps=10,
+        device_pref="cpu",
+        stop_event=stop_ev,
+    )
+    assert stopped.steps_completed == 0
