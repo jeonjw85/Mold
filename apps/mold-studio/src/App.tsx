@@ -68,12 +68,15 @@ export function App() {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [bootAttempt, setBootAttempt] = useState(0);
 
   const reqSeqRef = useRef(0);
 
   // Initial boot: load health, presets, and active workspace spec
   useEffect(() => {
     let cancelled = false;
+    setBootError(null);
     (async () => {
       try {
         const [health, presetList, ws] = await Promise.all([
@@ -97,7 +100,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [bootAttempt]);
 
   // Debounced live analysis + codegen whenever spec or sim changes
   useEffect(() => {
@@ -112,8 +115,13 @@ export function App() {
         if (reqId !== reqSeqRef.current) return;
         setReport(rep);
         setCodegen(cg);
-      } catch {
-        // Keep last valid report visible on transient network/parse hiccup
+        setActionError(null);
+      } catch (err) {
+        if (reqId === reqSeqRef.current) {
+          setActionError(
+            `Live analysis error: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
       } finally {
         if (reqId === reqSeqRef.current) {
           setAnalyzing(false);
@@ -132,20 +140,30 @@ export function App() {
   }, []);
 
   const handleLoadPreset = useCallback(async (presetName: string) => {
-    const loaded = await api.getPreset(presetName);
-    setSpec(loaded);
-    setSim((prev) => ({ ...prev, seq_len: loaded.max_seq_len }));
-    setSelected({ kind: "block", stageIdx: 0, blockIdx: 0 });
-    setDirty(true);
-    setMetaResult(null);
+    try {
+      setActionError(null);
+      const loaded = await api.getPreset(presetName);
+      setSpec(loaded);
+      setSim((prev) => ({ ...prev, seq_len: loaded.max_seq_len }));
+      setSelected({ kind: "block", stageIdx: 0, blockIdx: 0 });
+      setDirty(true);
+      setMetaResult(null);
+    } catch (err) {
+      setActionError(
+        `Failed to load preset '${presetName}': ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }, []);
 
   const handleSave = useCallback(async () => {
     if (!spec || !archFile) return;
     setSaving(true);
+    setActionError(null);
     try {
       await api.saveWorkspace(spec);
       setDirty(false);
+    } catch (err) {
+      setActionError(`Failed to save workspace: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setSaving(false);
     }
@@ -154,9 +172,12 @@ export function App() {
   const handleVerifyMeta = useCallback(async () => {
     if (!spec) return;
     setVerifyingMeta(true);
+    setActionError(null);
     try {
       const res = await api.verifyMeta(spec);
       setMetaResult(res);
+    } catch (err) {
+      setActionError(`Meta verification failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setVerifyingMeta(false);
     }
@@ -235,6 +256,13 @@ export function App() {
           <div className="mt-3 font-mono text-[11px] text-slate-400">
             Start the backend with: uv run mold studio
           </div>
+          <button
+            type="button"
+            onClick={() => setBootAttempt((n) => n + 1)}
+            className="mt-4 rounded-md border border-rose-400/40 bg-rose-500/20 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/30"
+          >
+            Retry Connection
+          </button>
         </div>
       </div>
     );
@@ -268,6 +296,22 @@ export function App() {
         metaResult={metaResult}
         onVerifyMeta={handleVerifyMeta}
       />
+
+      {actionError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 border-b border-rose-500/30 bg-rose-500/10 px-4 py-1.5 text-xs text-rose-200"
+        >
+          <span className="truncate font-mono">{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-rose-300 hover:bg-rose-500/20"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <ActivityRail activeTab={activeTab} onTabChange={setActiveTab} />

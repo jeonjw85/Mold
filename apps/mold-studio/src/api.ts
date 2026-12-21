@@ -31,16 +31,68 @@ const API_BASE =
     ? "http://127.0.0.1:8420"
     : "";
 
-async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${url}`, {
-    headers: { "Content-Type": "application/json" },
-    ...init,
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`HTTP ${res.status}: ${text}`);
+function extractErrorMessage(status: number, bodyText: string): string {
+  const trimmed = bodyText.trim();
+  if (!trimmed) {
+    return `HTTP ${status} error`;
   }
-  return (await res.json()) as T;
+  try {
+    const parsed = JSON.parse(trimmed) as { detail?: unknown };
+    if (typeof parsed.detail === "string" && parsed.detail.trim()) {
+      return parsed.detail.trim();
+    }
+    if (Array.isArray(parsed.detail)) {
+      const items = parsed.detail
+        .map((entry) => {
+          if (entry && typeof entry === "object") {
+            const loc = Array.isArray((entry as { loc?: unknown }).loc)
+              ? ((entry as { loc: unknown[] }).loc as unknown[]).join(".")
+              : "";
+            const msg = String((entry as { msg?: unknown }).msg ?? "");
+            return loc ? `${loc}: ${msg}` : msg;
+          }
+          return String(entry);
+        })
+        .filter(Boolean);
+      if (items.length > 0) {
+        return items.join("; ");
+      }
+    }
+  } catch {
+    // Non-JSON error body
+  }
+  return `HTTP ${status}: ${trimmed.slice(0, 300)}`;
+}
+
+async function requestJson<T>(
+  url: string,
+  init?: RequestInit,
+  timeoutMs = 30_000,
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${API_BASE}${url}`, {
+      headers: { "Content-Type": "application/json" },
+      ...init,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(extractErrorMessage(res.status, text));
+    }
+    return (await res.json()) as T;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s (${url})`);
+    }
+    if (err instanceof TypeError) {
+      throw new Error("Cannot connect to Mold Server. Ensure `mold studio` is running.");
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 export const api = {
@@ -101,6 +153,7 @@ export const api = {
         method: "POST",
         body: JSON.stringify(payload),
       },
+      180_000,
     ),
 
   tokenizerInspect: (text: string) =>
@@ -148,31 +201,47 @@ export const api = {
     temperature: number;
     top_k: number;
   }) =>
-    requestJson<GenerationResult>("/api/playground/generate", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
+    requestJson<GenerationResult>(
+      "/api/playground/generate",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      180_000,
+    ),
 
   exportCheckpoint: (payload: {
     checkpoint_dir: string;
     format: "safetensors" | "gguf_f16" | "gguf_f32";
   }) =>
-    requestJson<ExportArtifact>("/api/export", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
+    requestJson<ExportArtifact>(
+      "/api/export",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      300_000,
+    ),
 
   curate: (payload: { documents: string[]; config: Partial<CuratorConfig> }) =>
-    requestJson<CurateResponse>("/api/curate", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
+    requestJson<CurateResponse>(
+      "/api/curate",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      120_000,
+    ),
 
   importHf: (payload: { source: string; name?: string | null }) =>
-    requestJson<PretrainedImportResult>("/api/import-hf", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
+    requestJson<PretrainedImportResult>(
+      "/api/import-hf",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      600_000,
+    ),
 
   posttrainRun: (payload: {
     checkpoint_dir: string;
@@ -185,29 +254,41 @@ export const api = {
     group_size: number;
     device: "auto" | "cuda" | "mps" | "cpu";
   }) =>
-    requestJson<PostTrainResult>("/api/posttrain/run", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
+    requestJson<PostTrainResult>(
+      "/api/posttrain/run",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      600_000,
+    ),
 
   evalRun: (payload: {
     checkpoint_dir: string;
     device: "auto" | "cuda" | "mps" | "cpu";
   }) =>
-    requestJson<EvalReport>("/api/eval/run", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
+    requestJson<EvalReport>(
+      "/api/eval/run",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      300_000,
+    ),
 
   evalCompare: (payload: {
     base_checkpoint: string;
     candidate_checkpoint: string;
     device: "auto" | "cuda" | "mps" | "cpu";
   }) =>
-    requestJson<RegressionComparison>("/api/eval/compare", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
+    requestJson<RegressionComparison>(
+      "/api/eval/compare",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      300_000,
+    ),
 
   collectPresets: () => requestJson<HfDatasetPreset[]>("/api/collect/presets"),
 
@@ -226,10 +307,14 @@ export const api = {
     max_docs: number;
     run_curator: boolean;
   }) =>
-    requestJson<CollectResult>("/api/collect/run", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
+    requestJson<CollectResult>(
+      "/api/collect/run",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      300_000,
+    ),
 
   listDatasets: () => requestJson<CollectedDatasetInfo[]>("/api/datasets"),
 };
