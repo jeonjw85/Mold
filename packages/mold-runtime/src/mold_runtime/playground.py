@@ -81,8 +81,9 @@ def generate_with_logprobs(
         logits, _ = model(idx_cond)
         last_logits = logits[0, -1, :].float()
 
-        # Full-vocab distribution for true Shannon entropy (bits)
-        scaled = last_logits / max(temperature, 1e-5)
+        # Full-vocab distribution for true Shannon entropy (use T=1.0 for greedy mode)
+        eval_temp = 1.0 if temperature <= 0.01 else temperature
+        scaled = last_logits / eval_temp
         full_log_probs = F.log_softmax(scaled, dim=-1)
         full_probs = full_log_probs.exp()
         entropy_nats = -(full_probs * full_log_probs).sum().item()
