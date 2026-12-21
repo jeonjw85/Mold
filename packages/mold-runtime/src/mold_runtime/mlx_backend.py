@@ -15,9 +15,10 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
+from safetensors.numpy import load_file as load_safetensors_np
 from safetensors.numpy import save_file as save_safetensors_np
 
 from mold_core.codegen import generate_pytorch_project
@@ -56,7 +57,7 @@ def _require_mlx() -> tuple[Any, Any, Any, Any]:
     return mx, nn, optim, tree_flatten
 
 
-def build_mlx_model(spec: ArchitectureSpec) -> Any:
+def build_mlx_model(spec: ArchitectureSpec, gradient_checkpointing: bool = False) -> Any:
     """Construct a native Apple MLX `nn.Module` matching `ArchitectureSpec` 1-to-1."""
     mx, nn, _, _ = _require_mlx()
 
@@ -485,7 +486,11 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
                 if arch.tie_word_embeddings
                 else nn.Linear(arch.d_model, arch.vocab_size, bias=False)
             )
+            self.gradient_checkpointing = bool(gradient_checkpointing)
             self._init_weights(arch)
+
+        def enable_gradient_checkpointing(self, enabled: bool = True) -> None:
+            self.gradient_checkpointing = bool(enabled)
 
         def _init_weights(self, arch: ArchitectureSpec) -> None:
             std = float(arch.init.std)
@@ -517,7 +522,26 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
 
             total_aux = None
             for blk in self.blocks:
-                x, aux = blk(x)
+                if self.gradient_checkpointing and self.training:
+                    if blk.is_moe:
+
+                        def _ckpt_moe(params: Any, inp: Any, _blk: Any = blk) -> tuple[Any, Any]:
+                            _blk.update(params)
+                            out_x, out_aux = _blk(inp)
+                            return out_x, out_aux
+
+                        x, aux = mx.checkpoint(_ckpt_moe)(blk.trainable_parameters(), x)
+                    else:
+
+                        def _ckpt_dense(params: Any, inp: Any, _blk: Any = blk) -> Any:
+                            _blk.update(params)
+                            out_x, _ = _blk(inp)
+                            return out_x
+
+                        x = mx.checkpoint(_ckpt_dense)(blk.trainable_parameters(), x)
+                        aux = None
+                else:
+                    x, aux = blk(x)
                 if aux is not None:
                     total_aux = aux if total_aux is None else total_aux + aux
 
@@ -544,12 +568,12 @@ def save_mlx_checkpoint(
     last_loss: float,
 ) -> Path:
     """Save MLX weights in PyTorch-compatible `model.safetensors` format."""
-    _, _, _, tree_flatten = _require_mlx()
+    mx, _, _, tree_flatten = _require_mlx()
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
     tensors_np: dict[str, np.ndarray] = {}
     for key, arr in tree_flatten(model.parameters()):
-        np_arr = np.array(arr, dtype=np.float32, copy=True)
+        np_arr = np.array(arr.astype(mx.float32), dtype=np.float32, copy=True)
         # Convert MLX Conv1d weight (C_out, K, C_in) -> PyTorch Conv1d (C_out, C_in, K)
         if key.endswith("conv1d.weight") and np_arr.ndim == 3:
             np_arr = np.transpose(np_arr, (0, 2, 1)).copy()
@@ -595,7 +619,12 @@ def run_mlx_pretrain(
         raise ValueError(
             f"Tokenizer vocab_size ({manifest.vocab_size}) > spec vocab_size ({spec.vocab_size})."
         )
-    eff_seq_len = min(config.seq_len, spec.max_seq_len, manifest.val_tokens - 1)
+    shard_cap = (
+        manifest.shard_size_tokens - 1
+        if manifest.shard_size_tokens is not None
+        else config.seq_len
+    )
+    eff_seq_len = min(config.seq_len, spec.max_seq_len, manifest.val_tokens - 1, shard_cap)
     if eff_seq_len < 4:
         raise ValueError(f"Validation shard too small ({manifest.val_tokens}) for seq_len.")
 
@@ -606,7 +635,15 @@ def run_mlx_pretrain(
         xs, ys = ds.sample_numpy_batch(rng, config.micro_batch_size, dtype=np.int32)
         return mx.array(xs), mx.array(ys)
 
-    model = build_mlx_model(spec)
+    eff_precision: Literal["bf16", "fp16", "fp32"] = (
+        "fp32" if config.precision == "auto" else config.precision
+    )
+    use_ckpt = config.activation_checkpointing == "full"
+    model = build_mlx_model(spec, gradient_checkpointing=use_ckpt)
+    if eff_precision == "bf16":
+        model.set_dtype(mx.bfloat16)
+    elif eff_precision == "fp16":
+        model.set_dtype(mx.float16)
     mx.eval(model.parameters())
     total_params = count_mlx_params(model)
     model_py = generate_pytorch_project(spec).model_py
@@ -631,8 +668,8 @@ def run_mlx_pretrain(
 
     def loss_fn(mdl: Any, x: Any, y: Any) -> Any:
         logits, aux = mdl(x)
-        ce = mx.mean(nn.losses.cross_entropy(logits, y))
-        return ce + aux if aux is not None else ce
+        ce = mx.mean(nn.losses.cross_entropy(logits.astype(mx.float32), y))
+        return ce + aux.astype(mx.float32) if aux is not None else ce
 
     loss_and_grad = nn.value_and_grad(model, loss_fn)
 
@@ -643,7 +680,7 @@ def run_mlx_pretrain(
         for _ in range(config.eval_batches):
             vx, vy = sample_batch(val_ds, eval_rng)
             logits, _ = model(vx)
-            vl = mx.mean(nn.losses.cross_entropy(logits, vy))
+            vl = mx.mean(nn.losses.cross_entropy(logits.astype(mx.float32), vy))
             mx.eval(vl)
             vals.append(float(vl.item()))
         model.train()
@@ -788,7 +825,7 @@ def run_mlx_pretrain(
         run_dir=str(run_dir.resolve()),
         checkpoint_dir=str(final_ckpt.resolve()),
         device="mlx-metal",
-        precision="fp32",
+        precision=eff_precision,
         total_params=total_params,
         steps_completed=completed,
         final_train_loss=round(last_loss, 5),
@@ -800,3 +837,279 @@ def run_mlx_pretrain(
     )
     (run_dir / "result.json").write_text(result.model_dump_json(indent=2) + "\n", encoding="utf-8")
     return result
+
+
+def _load_safetensors_into_mlx(
+    model: Any,
+    spec: ArchitectureSpec,
+    weights_path: Path,
+    mlx_dtype: Any,
+) -> None:
+    """Load PyTorch/Mold `model.safetensors` weights into a `MoldMLXLLM` cleanly."""
+    mx, _, _, _ = _require_mlx()
+    raw = load_safetensors_np(str(weights_path))
+    items: list[tuple[str, Any]] = []
+    for key, arr in raw.items():
+        target_key = key
+        if spec.tie_word_embeddings and key == "lm_head.weight" and "tok_emb.weight" not in raw:
+            target_key = "tok_emb.weight"
+        elif spec.tie_word_embeddings and key == "lm_head.weight":
+            continue
+        np_arr = arr
+        if target_key.endswith("conv1d.weight") and np_arr.ndim == 3:
+            np_arr = np.transpose(np_arr, (0, 2, 1)).copy()
+        items.append((target_key, mx.array(np_arr).astype(mlx_dtype)))
+    model.load_weights(items, strict=False)
+    mx.eval(model.parameters())
+
+
+def run_mlx_sft(
+    checkpoint_dir: str | Path,
+    output_dir: str | Path,
+    examples: list[Any] | None = None,
+    max_steps: int = 20,
+    lr: float = 3e-4,
+    lora: Any | None = None,
+    precision: Literal["auto", "bf16", "fp16", "fp32"] = "bf16",
+    grad_accum_steps: int = 1,
+    activation_checkpointing: bool = False,
+    stop_event: threading.Event | None = None,
+    chat_template: str | None = None,
+) -> Any:
+    """Native Apple Silicon MLX prompt-masked SFT (BF16 / FP32, LoRA or Full) for 2B+ models."""
+    from mlx.utils import tree_map
+
+    from mold_runtime.export import DEFAULT_MOLD_CHAT_TEMPLATE
+    from mold_runtime.lora import LoraSummary
+    from mold_runtime.posttrain import (
+        SAMPLE_SFT_DATA,
+        PostTrainResult,
+        PostTrainStepMetric,
+    )
+    from mold_runtime.tokenizer import EOS_TOKEN
+
+    mx, nn, optim, tree_flatten = _require_mlx()
+    t0 = time.perf_counter()
+    ckpt_path = Path(checkpoint_dir)
+    for required in ("config.json", "model.safetensors", "tokenizer.json"):
+        if not (ckpt_path / required).is_file():
+            raise FileNotFoundError(
+                f"Checkpoint is missing required file '{required}': {ckpt_path}"
+            )
+
+    spec = ArchitectureSpec.from_json_file(ckpt_path / "config.json")
+    tok_path = ckpt_path / "tokenizer.json"
+    tokenizer = load_tokenizer(tok_path)
+    eos_id = tokenizer.token_to_id(EOS_TOKEN)
+    data = examples or SAMPLE_SFT_DATA
+
+    eff_precision: Literal["bf16", "fp16", "fp32"] = (
+        "bf16" if precision == "auto" else precision
+    )
+    dtype_map = {"bf16": mx.bfloat16, "fp16": mx.float16, "fp32": mx.float32}
+    mlx_dtype = dtype_map[eff_precision]
+
+    model = build_mlx_model(spec, gradient_checkpointing=activation_checkpointing)
+    model.set_dtype(mlx_dtype)
+    _load_safetensors_into_mlx(model, spec, ckpt_path / "model.safetensors", mlx_dtype)
+    model_py = generate_pytorch_project(spec).model_py
+
+    class MLXLoRALinear(nn.Module):
+        def __init__(self, base: Any, rank: int, alpha: float, dropout: float = 0.0) -> None:
+            super().__init__()
+            out_f, in_f = base.weight.shape
+            self.base = base
+            self.base.freeze()
+            self.rank = rank
+            self.scaling = float(alpha) / float(rank)
+            self.lora_A = (
+                mx.random.normal((rank, in_f), scale=1.0 / math.sqrt(max(1, in_f)))
+                .astype(base.weight.dtype)
+            )
+            self.lora_B = mx.zeros((out_f, rank), dtype=base.weight.dtype)
+            self.drop = nn.Dropout(dropout) if dropout > 0.0 else None
+
+        def __call__(self, x: Any) -> Any:
+            out = self.base(x)
+            h = self.drop(x) if self.drop is not None else x
+            delta = (h @ self.lora_A.T) @ self.lora_B.T
+            return out + delta * self.scaling
+
+        def merged_linear(self) -> Any:
+            w = self.base.weight.astype(mx.float32) + (
+                self.lora_B.astype(mx.float32) @ self.lora_A.astype(mx.float32)
+            ) * self.scaling
+            out_f, in_f = w.shape
+            has_bias = "bias" in self.base and self.base.bias is not None
+            merged = nn.Linear(in_f, out_f, bias=has_bias)
+            merged.weight = w.astype(self.base.weight.dtype)
+            if has_bias:
+                merged.bias = self.base.bias
+            return merged
+
+    lora_summary: LoraSummary | None = None
+    adapted_pairs: list[tuple[Any, str, str]] = []
+    if lora is not None:
+        model.freeze()
+        targets = set(lora.target_modules)
+        for mod_name, module in model.named_modules():
+            if not mod_name:
+                continue
+            for attr_name, child in list(module.children().items()):
+                if isinstance(child, nn.Linear) and attr_name in targets:
+                    wrapped = MLXLoRALinear(child, lora.rank, lora.alpha, lora.dropout)
+                    setattr(module, attr_name, wrapped)
+                    adapted_pairs.append((module, attr_name, f"{mod_name}.{attr_name}"))
+        if not adapted_pairs:
+            raise ValueError(
+                f"No linear layers matched LoRA target_modules={lora.target_modules}."
+            )
+        mx.eval(model.parameters())
+        total_p = count_mlx_params(model)
+        trainable_p = sum(int(arr.size) for _, arr in tree_flatten(model.trainable_parameters()))
+        lora_summary = LoraSummary(
+            rank=lora.rank,
+            alpha=lora.alpha,
+            adapted_modules=len(adapted_pairs),
+            trainable_params=trainable_p,
+            total_params=total_p,
+            trainable_pct=round((trainable_p / max(1, total_p)) * 100.0, 3),
+        )
+
+    optimizer = optim.AdamW(
+        learning_rate=lr, betas=[0.9, 0.95], eps=1e-8, weight_decay=0.01, bias_correction=True
+    )
+
+    def masked_sft_loss(mdl: Any, x: Any, y: Any, mask: Any) -> Any:
+        logits, _ = mdl(x)
+        per_tok = nn.losses.cross_entropy(logits.astype(mx.float32), y, reduction="none")
+        denom = mx.maximum(mx.sum(mask), mx.array(1.0, dtype=mx.float32))
+        return mx.sum(per_tok * mask) / denom
+
+    loss_and_grad = nn.value_and_grad(model, masked_sft_loss)
+
+    accum_steps = max(1, int(grad_accum_steps))
+    metrics: list[PostTrainStepMetric] = []
+    data_cursor = 0
+    model.train()
+
+    for step in range(1, max_steps + 1):
+        if stop_event is not None and stop_event.is_set():
+            break
+        accum_grads: Any = None
+        accum_loss = 0.0
+        valid_micros = 0
+
+        for _ in range(accum_steps):
+            ex = data[data_cursor % len(data)]
+            data_cursor += 1
+            p_ids = tokenizer.encode(ex.prompt).ids
+            r_ids = tokenizer.encode(ex.response).ids + ([eos_id] if eos_id is not None else [])
+            if not r_ids:
+                continue
+            full = (p_ids + r_ids)[: spec.max_seq_len]
+            if len(full) < 2:
+                continue
+            mask_until = max(0, len(p_ids) - 1)
+            if mask_until >= len(full) - 1:
+                continue
+
+            x_arr = mx.array([full[:-1]], dtype=mx.int32)
+            y_arr = mx.array([full[1:]], dtype=mx.int32)
+            m_np = np.ones((1, len(full) - 1), dtype=np.float32)
+            if mask_until > 0:
+                m_np[:, :mask_until] = 0.0
+            m_arr = mx.array(m_np)
+
+            loss, grads = loss_and_grad(model, x_arr, y_arr, m_arr)
+            mx.eval(loss, grads)
+            loss_val = float(loss.item())
+            if not math.isfinite(loss_val):
+                raise RuntimeError(
+                    f"MLX SFT diverged at step {step}: non-finite loss ({loss_val}). "
+                    "Try lowering learning rate or using fp32."
+                )
+            accum_loss += loss_val
+            valid_micros += 1
+            accum_grads = (
+                grads
+                if accum_grads is None
+                else tree_map(lambda a, b: a + b, accum_grads, grads)
+            )
+
+        if valid_micros == 0 or accum_grads is None:
+            continue
+        if valid_micros > 1:
+            inv_n = 1.0 / valid_micros
+            accum_grads = tree_map(lambda g, _s=inv_n: g * _s, accum_grads)
+        clipped_grads, _ = optim.clip_grad_norm(accum_grads, max_norm=1.0)
+        optimizer.update(model, clipped_grads)
+        mx.eval(model.parameters(), optimizer.state)
+        metrics.append(PostTrainStepMetric(step=step, loss=round(accum_loss / valid_micros, 5)))
+
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    adapter_dir: Path | None = None
+    if lora is not None and adapted_pairs:
+        adapter_dir = out_dir / "lora_adapter"
+        adapter_dir.mkdir(parents=True, exist_ok=True)
+        adapter_tensors: dict[str, np.ndarray] = {}
+        for parent_mod, attr_name, full_name in adapted_pairs:
+            lora_mod = getattr(parent_mod, attr_name)
+            adapter_tensors[f"{full_name}.lora_A"] = np.array(
+                lora_mod.lora_A.astype(mx.float32), dtype=np.float32, copy=True
+            )
+            adapter_tensors[f"{full_name}.lora_B"] = np.array(
+                lora_mod.lora_B.astype(mx.float32), dtype=np.float32, copy=True
+            )
+            setattr(parent_mod, attr_name, lora_mod.merged_linear())
+        save_safetensors_np(adapter_tensors, str(adapter_dir / "adapter.safetensors"))
+        (adapter_dir / "adapter_config.json").write_text(
+            lora.model_dump_json(indent=2) + "\n", encoding="utf-8"
+        )
+        mx.eval(model.parameters())
+
+    final_loss = metrics[-1].loss if metrics else 0.0
+    saved_ckpt = save_mlx_checkpoint(
+        out_dir / "checkpoint-final",
+        model,
+        spec,
+        model_py,
+        tok_path,
+        len(metrics),
+        0,
+        final_loss,
+    )
+    # Persist chat template metadata cleanly onto the SFT checkpoint
+    resolved_tmpl: str | None = None
+    if chat_template is not None and chat_template.strip():
+        stripped = chat_template.strip()
+        if stripped.lower() == "default":
+            resolved_tmpl = DEFAULT_MOLD_CHAT_TEMPLATE
+        elif Path(stripped).is_file():
+            resolved_tmpl = Path(stripped).read_text(encoding="utf-8")
+        else:
+            resolved_tmpl = chat_template
+    elif (ckpt_path / "chat_template.jinja").is_file():
+        resolved_tmpl = (ckpt_path / "chat_template.jinja").read_text(encoding="utf-8")
+    if resolved_tmpl is not None:
+        (saved_ckpt / "chat_template.jinja").write_text(resolved_tmpl, encoding="utf-8")
+    if (ckpt_path / "tokenizer_config.json").is_file():
+        (saved_ckpt / "tokenizer_config.json").write_bytes(
+            (ckpt_path / "tokenizer_config.json").read_bytes()
+        )
+
+    return PostTrainResult(
+        method="sft",
+        checkpoint_dir=str(saved_ckpt.resolve()),
+        adapter_dir=str(adapter_dir.resolve()) if adapter_dir else None,
+        device="mlx-metal",
+        precision=eff_precision,
+        steps_completed=len(metrics),
+        initial_loss=metrics[0].loss if metrics else 0.0,
+        final_loss=final_loss,
+        final_aux_metric=0.0,
+        lora=lora_summary,
+        elapsed_sec=round(time.perf_counter() - t0, 2),
+        metrics=metrics,
+    )

@@ -30,6 +30,7 @@ from mold_runtime.train import (
     instantiate_model_from_spec,
     release_device_memory,
     resolve_device,
+    resolve_precision,
 )
 
 
@@ -61,6 +62,7 @@ class PostTrainResult(BaseModel):
     checkpoint_dir: str
     adapter_dir: str | None = None
     device: str
+    precision: str = "fp32"
     steps_completed: int
     initial_loss: float
     final_loss: float
@@ -178,12 +180,26 @@ def _save_posttrained_checkpoint(
     return ckpt_dir, adapter_dir
 
 
+def _resolve_amp(
+    precision: Literal["auto", "bf16", "fp16", "fp32"], device: torch.device
+) -> tuple[str, torch.dtype | None, torch.amp.GradScaler | None]:
+    eff = resolve_precision(precision, device)
+    amp_dtype: torch.dtype | None = None
+    if eff == "bf16" and device.type in ("cuda", "cpu", "mps"):
+        amp_dtype = torch.bfloat16
+    elif eff == "fp16" and device.type == "cuda":
+        amp_dtype = torch.float16
+    scaler = torch.amp.GradScaler("cuda") if (eff == "fp16" and device.type == "cuda") else None
+    return eff, amp_dtype, scaler
+
+
 def _sequence_completion_logprob(
     model: nn.Module,
     prompt_ids: list[int],
     completion_ids: list[int],
     max_seq_len: int,
     device: torch.device,
+    amp_dtype: torch.dtype | None = None,
 ) -> torch.Tensor | None:
     """Sum of log-probabilities strictly over completion tokens (None if truncated away)."""
     if not completion_ids:
@@ -197,7 +213,11 @@ def _sequence_completion_logprob(
         return None
     x = torch.tensor([full[:-1]], dtype=torch.long, device=device)
     y = torch.tensor([full[1:]], dtype=torch.long, device=device)
-    logits, _ = model(x)
+    if amp_dtype is not None:
+        with torch.autocast(device_type=device.type, dtype=amp_dtype):
+            logits, _ = model(x)
+    else:
+        logits, _ = model(x)
     log_probs = F.log_softmax(logits.float(), dim=-1)
     token_lp = log_probs.gather(-1, y.unsqueeze(-1)).squeeze(-1)[0]
     comp_lp = token_lp[start:]
@@ -214,14 +234,25 @@ def run_sft(
     lr: float = 5e-4,
     lora: LoraConfig | None = None,
     device_pref: Literal["auto", "cuda", "mps", "cpu"] = "auto",
+    precision: Literal["auto", "bf16", "fp16", "fp32"] = "auto",
+    grad_accum_steps: int = 1,
+    activation_checkpointing: bool = False,
     stop_event: threading.Event | None = None,
     chat_template: str | None = None,
 ) -> PostTrainResult:
-    """Run prompt-masked Supervised Fine-Tuning (SFT) with optional LoRA."""
+    """Run prompt-masked Supervised Fine-Tuning (SFT) with BF16, grad accum, and optional LoRA."""
     t0 = time.perf_counter()
     device = resolve_device(device_pref)
+    if device.type == "cuda":
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+    eff_precision, amp_dtype, scaler = _resolve_amp(precision, device)
+    accum_steps = max(1, int(grad_accum_steps))
+
     ckpt_path = Path(checkpoint_dir)
     model, spec, model_py, tokenizer, tok_path = _load_base_checkpoint(ckpt_path, device)
+    if activation_checkpointing and hasattr(model, "enable_gradient_checkpointing"):
+        model.enable_gradient_checkpointing(True)
     eos_id = tokenizer.token_to_id(EOS_TOKEN)
     data = examples or SAMPLE_SFT_DATA
 
@@ -232,45 +263,79 @@ def run_sft(
     optimizer = torch.optim.AdamW(trainable, lr=lr, weight_decay=0.01)
 
     metrics: list[PostTrainStepMetric] = []
+    data_cursor = 0
     try:
         model.train()
         for step in range(1, max_steps + 1):
             if stop_event is not None and stop_event.is_set():
                 break
-            ex = data[(step - 1) % len(data)]
-            p_ids = tokenizer.encode(ex.prompt).ids
-            r_ids = tokenizer.encode(ex.response).ids + ([eos_id] if eos_id is not None else [])
-            if not r_ids:
-                continue
-            full = (p_ids + r_ids)[: spec.max_seq_len]
-            if len(full) < 2:
-                continue
-            # Mask prompt tokens with -100; skip if prompt filled max_seq_len (0 response tokens)
-            mask_until = max(0, len(p_ids) - 1)
-            if mask_until >= len(full) - 1:
-                continue
-
-            x = torch.tensor([full[:-1]], dtype=torch.long, device=device)
-            y = torch.tensor([full[1:]], dtype=torch.long, device=device)
-            if mask_until > 0:
-                y[:, :mask_until] = -100
-
             optimizer.zero_grad(set_to_none=True)
-            logits, _ = model(x)
-            loss = F.cross_entropy(
-                logits.view(-1, logits.size(-1)), y.view(-1), ignore_index=-100
-            )
-            loss_val = float(loss.item())
-            if not math.isfinite(loss_val):
-                raise RuntimeError(
-                    f"SFT diverged at step {step}: non-finite loss ({loss_val}). "
-                    "Try lowering learning rate."
-                )
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(trainable, 1.0)
-            optimizer.step()
+            accum_loss = 0.0
+            valid_micros = 0
 
-            metrics.append(PostTrainStepMetric(step=step, loss=round(loss_val, 5)))
+            for _ in range(accum_steps):
+                ex = data[data_cursor % len(data)]
+                data_cursor += 1
+                p_ids = tokenizer.encode(ex.prompt).ids
+                r_ids = tokenizer.encode(ex.response).ids + (
+                    [eos_id] if eos_id is not None else []
+                )
+                if not r_ids:
+                    continue
+                full = (p_ids + r_ids)[: spec.max_seq_len]
+                if len(full) < 2:
+                    continue
+                mask_until = max(0, len(p_ids) - 1)
+                if mask_until >= len(full) - 1:
+                    continue
+
+                x = torch.tensor([full[:-1]], dtype=torch.long, device=device)
+                y = torch.tensor([full[1:]], dtype=torch.long, device=device)
+                if mask_until > 0:
+                    y[:, :mask_until] = -100
+
+                if amp_dtype is not None:
+                    with torch.autocast(device_type=device.type, dtype=amp_dtype):
+                        logits, _ = model(x)
+                        loss = F.cross_entropy(
+                            logits.float().view(-1, logits.size(-1)),
+                            y.view(-1),
+                            ignore_index=-100,
+                        )
+                else:
+                    logits, _ = model(x)
+                    loss = F.cross_entropy(
+                        logits.view(-1, logits.size(-1)), y.view(-1), ignore_index=-100
+                    )
+
+                loss_val = float(loss.item())
+                if not math.isfinite(loss_val):
+                    raise RuntimeError(
+                        f"SFT diverged at step {step}: non-finite loss ({loss_val}). "
+                        "Try lowering learning rate."
+                    )
+                scaled = loss / accum_steps
+                if scaler is not None:
+                    scaler.scale(scaled).backward()
+                else:
+                    scaled.backward()
+                accum_loss += loss_val
+                valid_micros += 1
+
+            if valid_micros == 0:
+                continue
+            if scaler is not None:
+                scaler.unscale_(optimizer)
+            torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+            if scaler is not None:
+                scaler.step(optimizer)
+                scaler.update()
+            else:
+                optimizer.step()
+
+            metrics.append(
+                PostTrainStepMetric(step=step, loss=round(accum_loss / valid_micros, 5))
+            )
 
         final_loss = metrics[-1].loss if metrics else 0.0
         saved_ckpt, adapter_dir = _save_posttrained_checkpoint(
@@ -294,6 +359,7 @@ def run_sft(
         checkpoint_dir=str(saved_ckpt.resolve()),
         adapter_dir=str(adapter_dir.resolve()) if adapter_dir else None,
         device=str(device),
+        precision=eff_precision,
         steps_completed=len(metrics),
         initial_loss=metrics[0].loss if metrics else 0.0,
         final_loss=final_loss,
@@ -313,13 +379,24 @@ def run_dpo(
     lr: float = 2e-4,
     lora: LoraConfig | None = None,
     device_pref: Literal["auto", "cuda", "mps", "cpu"] = "auto",
+    precision: Literal["auto", "bf16", "fp16", "fp32"] = "auto",
+    grad_accum_steps: int = 1,
+    activation_checkpointing: bool = False,
     stop_event: threading.Event | None = None,
 ) -> PostTrainResult:
     """Run Direct Preference Optimization (DPO) against a frozen reference policy."""
     t0 = time.perf_counter()
     device = resolve_device(device_pref)
+    if device.type == "cuda":
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+    eff_precision, amp_dtype, scaler = _resolve_amp(precision, device)
+    accum_steps = max(1, int(grad_accum_steps))
+
     ckpt_path = Path(checkpoint_dir)
     model, spec, model_py, tokenizer, tok_path = _load_base_checkpoint(ckpt_path, device)
+    if activation_checkpointing and hasattr(model, "enable_gradient_checkpointing"):
+        model.enable_gradient_checkpointing(True)
     ref_model = copy.deepcopy(model).eval()
     for p in ref_model.parameters():
         p.requires_grad = False
@@ -334,54 +411,82 @@ def run_dpo(
     optimizer = torch.optim.AdamW(trainable, lr=lr, weight_decay=0.01)
 
     metrics: list[PostTrainStepMetric] = []
+    data_cursor = 0
     try:
         # Keep policy in eval() mode during DPO so dropout matches frozen ref_model
         model.eval()
         for step in range(1, max_steps + 1):
             if stop_event is not None and stop_event.is_set():
                 break
-            ex = data[(step - 1) % len(data)]
-            p_ids = tokenizer.encode(ex.prompt).ids
-            c_ids = tokenizer.encode(ex.chosen).ids + ([eos_id] if eos_id is not None else [])
-            r_ids = tokenizer.encode(ex.rejected).ids + ([eos_id] if eos_id is not None else [])
-
             optimizer.zero_grad(set_to_none=True)
-            pi_chosen = _sequence_completion_logprob(model, p_ids, c_ids, spec.max_seq_len, device)
-            pi_rejected = _sequence_completion_logprob(
-                model, p_ids, r_ids, spec.max_seq_len, device
-            )
-            if pi_chosen is None or pi_rejected is None:
-                continue
-            with torch.no_grad():
-                ref_chosen = _sequence_completion_logprob(
-                    ref_model, p_ids, c_ids, spec.max_seq_len, device
-                )
-                ref_rejected = _sequence_completion_logprob(
-                    ref_model, p_ids, r_ids, spec.max_seq_len, device
-                )
-            if ref_chosen is None or ref_rejected is None:
-                continue
+            accum_loss = 0.0
+            accum_margin = 0.0
+            valid_micros = 0
 
-            chosen_reward = beta * (pi_chosen - ref_chosen)
-            rejected_reward = beta * (pi_rejected - ref_rejected)
-            margin = chosen_reward - rejected_reward
-            loss = -F.logsigmoid(margin)
-            loss_val = float(loss.item())
-            if not math.isfinite(loss_val):
-                raise RuntimeError(
-                    f"DPO diverged at step {step}: non-finite loss ({loss_val}). "
-                    "Try lowering learning rate or beta."
+            for _ in range(accum_steps):
+                ex = data[data_cursor % len(data)]
+                data_cursor += 1
+                p_ids = tokenizer.encode(ex.prompt).ids
+                c_ids = tokenizer.encode(ex.chosen).ids + (
+                    [eos_id] if eos_id is not None else []
+                )
+                r_ids = tokenizer.encode(ex.rejected).ids + (
+                    [eos_id] if eos_id is not None else []
                 )
 
-            loss.backward()
+                pi_chosen = _sequence_completion_logprob(
+                    model, p_ids, c_ids, spec.max_seq_len, device, amp_dtype=amp_dtype
+                )
+                pi_rejected = _sequence_completion_logprob(
+                    model, p_ids, r_ids, spec.max_seq_len, device, amp_dtype=amp_dtype
+                )
+                if pi_chosen is None or pi_rejected is None:
+                    continue
+                with torch.no_grad():
+                    ref_chosen = _sequence_completion_logprob(
+                        ref_model, p_ids, c_ids, spec.max_seq_len, device, amp_dtype=amp_dtype
+                    )
+                    ref_rejected = _sequence_completion_logprob(
+                        ref_model, p_ids, r_ids, spec.max_seq_len, device, amp_dtype=amp_dtype
+                    )
+                if ref_chosen is None or ref_rejected is None:
+                    continue
+
+                chosen_reward = beta * (pi_chosen - ref_chosen)
+                rejected_reward = beta * (pi_rejected - ref_rejected)
+                margin = chosen_reward - rejected_reward
+                loss = -F.logsigmoid(margin)
+                loss_val = float(loss.item())
+                if not math.isfinite(loss_val):
+                    raise RuntimeError(
+                        f"DPO diverged at step {step}: non-finite loss ({loss_val}). "
+                        "Try lowering learning rate or beta."
+                    )
+                scaled = loss / accum_steps
+                if scaler is not None:
+                    scaler.scale(scaled).backward()
+                else:
+                    scaled.backward()
+                accum_loss += loss_val
+                accum_margin += float(margin.item())
+                valid_micros += 1
+
+            if valid_micros == 0:
+                continue
+            if scaler is not None:
+                scaler.unscale_(optimizer)
             torch.nn.utils.clip_grad_norm_(trainable, 1.0)
-            optimizer.step()
+            if scaler is not None:
+                scaler.step(optimizer)
+                scaler.update()
+            else:
+                optimizer.step()
 
             metrics.append(
                 PostTrainStepMetric(
                     step=step,
-                    loss=round(loss_val, 5),
-                    aux_metric=round(float(margin.item()), 4),
+                    loss=round(accum_loss / valid_micros, 5),
+                    aux_metric=round(accum_margin / valid_micros, 4),
                 )
             )
 
@@ -407,6 +512,7 @@ def run_dpo(
         checkpoint_dir=str(saved_ckpt.resolve()),
         adapter_dir=str(adapter_dir.resolve()) if adapter_dir else None,
         device=str(device),
+        precision=eff_precision,
         steps_completed=len(metrics),
         initial_loss=metrics[0].loss if metrics else 0.0,
         final_loss=final_loss,
@@ -444,13 +550,22 @@ def run_grpo(
     lr: float = 1e-4,
     lora: LoraConfig | None = None,
     device_pref: Literal["auto", "cuda", "mps", "cpu"] = "auto",
+    precision: Literal["auto", "bf16", "fp16", "fp32"] = "auto",
+    activation_checkpointing: bool = False,
     stop_event: threading.Event | None = None,
 ) -> PostTrainResult:
     """Run Group Relative Policy Optimization (GRPO / RLVR) with verifiable rewards."""
     t0 = time.perf_counter()
     device = resolve_device(device_pref)
+    if device.type == "cuda":
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+    eff_precision, amp_dtype, scaler = _resolve_amp(precision, device)
+
     ckpt_path = Path(checkpoint_dir)
     model, spec, model_py, tokenizer, tok_path = _load_base_checkpoint(ckpt_path, device)
+    if activation_checkpointing and hasattr(model, "enable_gradient_checkpointing"):
+        model.enable_gradient_checkpointing(True)
     ref_model = copy.deepcopy(model).eval()
     for p in ref_model.parameters():
         p.requires_grad = False
@@ -487,10 +602,10 @@ def run_grpo(
                     )
                     comp_ids = gen_full[0, len(p_ids) :].tolist()
                     old_lp = _sequence_completion_logprob(
-                        model, p_ids, comp_ids, spec.max_seq_len, device
+                        model, p_ids, comp_ids, spec.max_seq_len, device, amp_dtype=amp_dtype
                     )
                     ref_lp = _sequence_completion_logprob(
-                        ref_model, p_ids, comp_ids, spec.max_seq_len, device
+                        ref_model, p_ids, comp_ids, spec.max_seq_len, device, amp_dtype=amp_dtype
                     )
                     if old_lp is None or ref_lp is None:
                         continue
@@ -518,7 +633,7 @@ def run_grpo(
 
             for i, comp_ids in enumerate(rollout_ids):
                 new_lp = _sequence_completion_logprob(
-                    model, p_ids, comp_ids, spec.max_seq_len, device
+                    model, p_ids, comp_ids, spec.max_seq_len, device, amp_dtype=amp_dtype
                 )
                 if new_lp is None:
                     continue
@@ -541,9 +656,16 @@ def run_grpo(
                     f"GRPO diverged at step {step}: non-finite loss ({loss_val}). "
                     "Try lowering learning rate."
                 )
-            total_loss.backward()
-            torch.nn.utils.clip_grad_norm_(trainable, 1.0)
-            optimizer.step()
+            if scaler is not None:
+                scaler.scale(total_loss).backward()
+                scaler.unscale_(optimizer)
+                torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+                scaler.step(optimizer)
+                scaler.update()
+            else:
+                total_loss.backward()
+                torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+                optimizer.step()
 
             metrics.append(
                 PostTrainStepMetric(
@@ -576,6 +698,7 @@ def run_grpo(
         checkpoint_dir=str(saved_ckpt.resolve()),
         adapter_dir=str(adapter_dir.resolve()) if adapter_dir else None,
         device=str(device),
+        precision=eff_precision,
         steps_completed=len(metrics),
         initial_loss=metrics[0].loss if metrics else 0.0,
         final_loss=final_loss,

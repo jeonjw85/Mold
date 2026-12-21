@@ -58,6 +58,7 @@ from mold_runtime.mlx_backend import (
     count_mlx_params,
     mlx_available,
     run_mlx_pretrain,
+    run_mlx_sft,
 )
 from mold_runtime.pipeline import (
     BuildResult,
@@ -182,6 +183,7 @@ __all__ = [
     "run_grpo",
     "run_project_pipeline",
     "run_mlx_pretrain",
+    "run_mlx_sft",
     "run_pretrain",
     "run_sft",
     "save_lora_adapter",

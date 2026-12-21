@@ -967,11 +967,21 @@ def posttrain_cmd(
     ] = None,
     steps: Annotated[int, typer.Option("--steps", "-s")] = 20,
     lr: Annotated[float, typer.Option("--lr")] = 3e-4,
+    grad_accum: Annotated[int, typer.Option("--grad-accum", "-g")] = 1,
+    precision: Annotated[
+        Literal["auto", "bf16", "fp16", "fp32"], typer.Option("--precision")
+    ] = "auto",
+    ckpt: Annotated[
+        bool, typer.Option("--ckpt/--no-ckpt", help="Activation checkpointing")
+    ] = False,
     lora_rank: Annotated[int, typer.Option("--lora-rank", help="0 disables LoRA (full FT)")] = 8,
     lora_alpha: Annotated[float, typer.Option("--lora-alpha")] = 16.0,
     beta: Annotated[float, typer.Option("--beta", help="DPO temperature beta")] = 0.1,
     group_size: Annotated[int, typer.Option("--group-size", help="GRPO rollouts per prompt")] = 4,
     device: Annotated[Literal["auto", "cuda", "mps", "cpu"], typer.Option("--device")] = "auto",
+    backend: Annotated[
+        Literal["pytorch_local", "mlx_local"], typer.Option("--backend", "-b")
+    ] = "pytorch_local",
 ) -> None:
     """Run LoRA or full post-training (SFT, DPO, or GRPO/RLVR) on a Mold checkpoint."""
     from mold_runtime import (
@@ -981,6 +991,7 @@ def posttrain_cmd(
         SftExample,
         run_dpo,
         run_grpo,
+        run_mlx_sft,
         run_sft,
     )
 
@@ -1003,16 +1014,33 @@ def posttrain_cmd(
     lora_cfg = LoraConfig(rank=lora_rank, alpha=lora_alpha) if lora_rank > 0 else None
     if method == "sft":
         sft_examples = _load_jsonl_items(data, SftExample) if data is not None else None
-        res = run_sft(
-            checkpoint_dir,
-            out,
-            examples=sft_examples,
-            max_steps=steps,
-            lr=lr,
-            lora=lora_cfg,
-            device_pref=device,
-            chat_template=chat_template,
-        )
+        if backend == "mlx_local":
+            res = run_mlx_sft(
+                checkpoint_dir,
+                out,
+                examples=sft_examples,
+                max_steps=steps,
+                lr=lr,
+                lora=lora_cfg,
+                precision=precision,
+                grad_accum_steps=grad_accum,
+                activation_checkpointing=ckpt,
+                chat_template=chat_template,
+            )
+        else:
+            res = run_sft(
+                checkpoint_dir,
+                out,
+                examples=sft_examples,
+                max_steps=steps,
+                lr=lr,
+                lora=lora_cfg,
+                device_pref=device,
+                precision=precision,
+                grad_accum_steps=grad_accum,
+                activation_checkpointing=ckpt,
+                chat_template=chat_template,
+            )
     elif method == "dpo":
         dpo_examples = _load_jsonl_items(data, DpoExample) if data is not None else None
         res = run_dpo(
@@ -1024,6 +1052,9 @@ def posttrain_cmd(
             lr=lr,
             lora=lora_cfg,
             device_pref=device,
+            precision=precision,
+            grad_accum_steps=grad_accum,
+            activation_checkpointing=ckpt,
         )
     else:
         grpo_prompts = _load_jsonl_items(data, GrpoPrompt) if data is not None else None
@@ -1036,6 +1067,8 @@ def posttrain_cmd(
             lr=lr,
             lora=lora_cfg,
             device_pref=device,
+            precision=precision,
+            activation_checkpointing=ckpt,
         )
 
     lora_line = (
