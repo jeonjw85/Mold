@@ -15,6 +15,7 @@ import re
 import subprocess
 import tempfile
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import urllib.robotparser
@@ -178,14 +179,43 @@ class CollectResult(BaseModel):
     elapsed_sec: float
 
 
+_RETRYABLE_HTTP_CODES = frozenset({429, 500, 502, 503, 504})
+_WIKI_LANG_RE = re.compile(r"^[a-zA-Z0-9-]{2,16}$")
+_MAX_HTTP_BYTES = 10 * 1024 * 1024  # 10 MiB safety cap per single HTTP response
+
+
 def _http_get_bytes(url: str, timeout: float = 20.0) -> bytes:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"Only http/https URLs are supported, got scheme '{parsed.scheme}'.")
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
-        return resp.read()
+    retries = 3
+    last_exc: Exception | None = None
+    for attempt in range(retries):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
+                return resp.read(_MAX_HTTP_BYTES)
+        except urllib.error.HTTPError as exc:
+            last_exc = exc
+            if exc.code in _RETRYABLE_HTTP_CODES and attempt + 1 < retries:
+                time.sleep(0.5 * (2**attempt))
+                continue
+            raise RuntimeError(f"HTTP {exc.code} fetching {url}: {exc.reason}") from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_exc = exc
+            if attempt + 1 < retries:
+                time.sleep(0.5 * (2**attempt))
+                continue
+            raise RuntimeError(f"Network error fetching {url}: {exc}") from exc
+    raise RuntimeError(f"Failed to fetch {url}: {last_exc}")
 
 
 def _http_get_json(url: str, timeout: float = 20.0) -> Any:
-    return json.loads(_http_get_bytes(url, timeout=timeout).decode("utf-8"))
+    raw = _http_get_bytes(url, timeout=timeout)
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Invalid JSON response from {url}: {exc}") from exc
 
 
 def collect_hf_dataset(
@@ -244,7 +274,10 @@ def collect_wikipedia(
     max_mb: float = 10.0,
 ) -> list[str]:
     """Fetch clean plain-text articles from the official Wikipedia Action API."""
-    endpoint = f"https://{lang}.wikipedia.org/w/api.php"
+    clean_lang = lang.strip().lower()
+    if not _WIKI_LANG_RE.match(clean_lang):
+        raise ValueError(f"Invalid Wikipedia language code: '{lang}'")
+    endpoint = f"https://{clean_lang}.wikipedia.org/w/api.php"
     docs: list[str] = []
     max_bytes = int(max_mb * 1024 * 1024)
     collected_bytes = 0
@@ -286,7 +319,10 @@ def collect_wikipedia(
                 "format": "json",
             }
         )
-        data = _http_get_json(f"{endpoint}?{params}")
+        try:
+            data = _http_get_json(f"{endpoint}?{params}")
+        except (RuntimeError, ValueError):
+            continue
         pages = data.get("query", {}).get("pages", {})
         for page in pages.values():
             page_title = str(page.get("title", "")).strip()
@@ -317,7 +353,10 @@ def collect_arxiv(
         }
     )
     raw_xml = _http_get_bytes(f"https://export.arxiv.org/api/query?{params}", timeout=25.0)
-    root = ET.fromstring(raw_xml)
+    try:
+        root = ET.fromstring(raw_xml)
+    except ET.ParseError as exc:
+        raise ValueError(f"Invalid XML response from arXiv API: {exc}") from exc
     ns = {"atom": "http://www.w3.org/2005/Atom"}
 
     docs: list[str] = []
@@ -351,23 +390,34 @@ def collect_git_repo(
     local_path = Path(target)
     temp_ctx: tempfile.TemporaryDirectory[str] | None = None
 
-    if local_path.is_dir():
-        root = local_path.resolve()
-    else:
-        temp_ctx = tempfile.TemporaryDirectory(prefix="mold_git_")
-        root = Path(temp_ctx.name) / "repo"
-        subprocess.run(
-            ["git", "clone", "--depth", "1", target, str(root)],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=90,
-        )
-
     docs: list[str] = []
     skipped = 0
     collected_bytes = 0
     try:
+        if local_path.is_dir():
+            root = local_path.resolve()
+        else:
+            if target.strip().startswith("-"):
+                raise ValueError(f"Invalid git target: '{target}'")
+            temp_ctx = tempfile.TemporaryDirectory(prefix="mold_git_")
+            root = Path(temp_ctx.name) / "repo"
+            try:
+                subprocess.run(
+                    ["git", "clone", "--depth", "1", "--", target, str(root)],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    timeout=90,
+                )
+            except FileNotFoundError as exc:
+                raise RuntimeError("`git` is not installed or not in PATH.") from exc
+            except subprocess.TimeoutExpired as exc:
+                raise RuntimeError(f"Timed out cloning git repository '{target}' (90s).") from exc
+            except subprocess.CalledProcessError as exc:
+                stderr = (exc.stderr or "").strip().splitlines()
+                detail = stderr[-1] if stderr else f"exit code {exc.returncode}"
+                raise RuntimeError(f"Failed to clone '{target}': {detail}") from exc
+
         for path in sorted(root.rglob("*")):
             if any(part in SKIP_DIRS for part in path.parts):
                 continue
@@ -482,7 +532,7 @@ def collect_urls(
                 docs.append(text)
             else:
                 skipped += 1
-        except Exception:  # noqa: BLE001
+        except (RuntimeError, ValueError, OSError, UnicodeDecodeError):
             skipped += 1
 
     return docs, skipped

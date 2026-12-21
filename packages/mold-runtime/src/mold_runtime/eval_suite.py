@@ -121,6 +121,9 @@ def evaluate_checkpoint(
     """Evaluate a Mold checkpoint on Perplexity, Bits-Per-Byte, and Log-Likelihood MCQ."""
     t0 = time.perf_counter()
     ckpt = Path(checkpoint_dir)
+    for required in ("config.json", "model.safetensors", "tokenizer.json"):
+        if not (ckpt / required).is_file():
+            raise FileNotFoundError(f"Checkpoint is missing required file '{required}': {ckpt}")
     spec = ArchitectureSpec.from_json_file(ckpt / "config.json")
     tokenizer = load_tokenizer(ckpt / "tokenizer.json")
     device = resolve_device(device_pref)
@@ -148,6 +151,11 @@ def evaluate_checkpoint(
         total_bytes += len(doc.encode("utf-8"))
 
     ce_loss = total_nll / max(1, total_tokens)
+    if not math.isfinite(ce_loss):
+        raise RuntimeError(
+            "Evaluation produced non-finite cross-entropy loss (NaN/Inf). "
+            "Check checkpoint weights."
+        )
     perplexity = math.exp(min(ce_loss, 50.0))
     bits_per_byte = (total_nll / math.log(2.0)) / max(1, total_bytes)
 
@@ -157,6 +165,11 @@ def evaluate_checkpoint(
     correct_count = 0
 
     for item in items:
+        if item.answer_idx >= len(item.choices):
+            raise ValueError(
+                f"MCQ item '{item.id}' answer_idx={item.answer_idx} "
+                f"out of range for {len(item.choices)} choices."
+            )
         p_ids = tokenizer.encode(item.prompt).ids
         scores: list[float] = []
         for choice in item.choices:

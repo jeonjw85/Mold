@@ -55,6 +55,9 @@ def generate_with_logprobs(
 ) -> GenerationResult:
     """Decode autoregressively from a checkpoint and capture per-token logprob & entropy."""
     ckpt = Path(checkpoint_dir)
+    for required in ("config.json", "model.safetensors", "tokenizer.json"):
+        if not (ckpt / required).is_file():
+            raise FileNotFoundError(f"Checkpoint is missing required file '{required}': {ckpt}")
     spec = ArchitectureSpec.from_json_file(ckpt / "config.json")
     tokenizer = load_tokenizer(ckpt / "tokenizer.json")
     eos_id = tokenizer.token_to_id(EOS_TOKEN)
@@ -80,6 +83,11 @@ def generate_with_logprobs(
         idx_cond = input_ids[:, -spec.max_seq_len :]
         logits, _ = model(idx_cond)
         last_logits = logits[0, -1, :].float()
+        if not torch.isfinite(last_logits).all():
+            raise RuntimeError(
+                "Model produced non-finite logits (NaN/Inf). "
+                "Checkpoint weights may have diverged during training."
+            )
 
         # Full-vocab distribution for true Shannon entropy (use T=1.0 for greedy mode)
         eval_temp = 1.0 if temperature <= 0.01 else temperature
@@ -87,6 +95,8 @@ def generate_with_logprobs(
         full_log_probs = F.log_softmax(scaled, dim=-1)
         full_probs = full_log_probs.exp()
         entropy_nats = -(full_probs * full_log_probs).sum().item()
+        if not math.isfinite(entropy_nats):
+            entropy_nats = 0.0
         entropy_bits = max(0.0, entropy_nats / math.log(2.0))
 
         # Top-K candidates for debugger bar chart

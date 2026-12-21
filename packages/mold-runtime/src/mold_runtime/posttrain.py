@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -100,6 +101,11 @@ SAMPLE_GRPO_PROMPTS: list[GrpoPrompt] = [
 def _load_base_checkpoint(
     checkpoint_dir: Path, device: torch.device
 ) -> tuple[nn.Module, ArchitectureSpec, str, Tokenizer, Path]:
+    for required in ("config.json", "model.safetensors", "tokenizer.json"):
+        if not (checkpoint_dir / required).is_file():
+            raise FileNotFoundError(
+                f"Checkpoint is missing required file '{required}': {checkpoint_dir}"
+            )
     spec = ArchitectureSpec.from_json_file(checkpoint_dir / "config.json")
     tok_path = checkpoint_dir / "tokenizer.json"
     tokenizer = load_tokenizer(tok_path)
@@ -183,6 +189,8 @@ def run_sft(
 
     lora_summary = inject_lora(model, lora) if lora is not None else None
     trainable = [p for p in model.parameters() if p.requires_grad]
+    if not trainable:
+        raise ValueError("No trainable parameters found. Check LoRA target_modules.")
     optimizer = torch.optim.AdamW(trainable, lr=lr, weight_decay=0.01)
 
     model.train()
@@ -207,11 +215,17 @@ def run_sft(
         loss = F.cross_entropy(
             logits.view(-1, logits.size(-1)), y.view(-1), ignore_index=-100
         )
+        loss_val = float(loss.item())
+        if not math.isfinite(loss_val):
+            raise RuntimeError(
+                f"SFT diverged at step {step}: non-finite loss ({loss_val}). "
+                "Try lowering learning rate."
+            )
         loss.backward()
         torch.nn.utils.clip_grad_norm_(trainable, 1.0)
         optimizer.step()
 
-        metrics.append(PostTrainStepMetric(step=step, loss=round(float(loss.item()), 5)))
+        metrics.append(PostTrainStepMetric(step=step, loss=round(loss_val, 5)))
 
     final_loss = metrics[-1].loss if metrics else 0.0
     saved_ckpt, adapter_dir = _save_posttrained_checkpoint(
@@ -256,6 +270,8 @@ def run_dpo(
 
     lora_summary = inject_lora(model, lora) if lora is not None else None
     trainable = [p for p in model.parameters() if p.requires_grad]
+    if not trainable:
+        raise ValueError("No trainable parameters found. Check LoRA target_modules.")
     optimizer = torch.optim.AdamW(trainable, lr=lr, weight_decay=0.01)
 
     model.train()
@@ -281,6 +297,12 @@ def run_dpo(
         rejected_reward = beta * (pi_rejected - ref_rejected)
         margin = chosen_reward - rejected_reward
         loss = -F.logsigmoid(margin)
+        loss_val = float(loss.item())
+        if not math.isfinite(loss_val):
+            raise RuntimeError(
+                f"DPO diverged at step {step}: non-finite loss ({loss_val}). "
+                "Try lowering learning rate or beta."
+            )
 
         loss.backward()
         torch.nn.utils.clip_grad_norm_(trainable, 1.0)
@@ -289,7 +311,7 @@ def run_dpo(
         metrics.append(
             PostTrainStepMetric(
                 step=step,
-                loss=round(float(loss.item()), 5),
+                loss=round(loss_val, 5),
                 aux_metric=round(float(margin.item()), 4),
             )
         )
@@ -356,6 +378,8 @@ def run_grpo(
 
     lora_summary = inject_lora(model, lora) if lora is not None else None
     trainable = [p for p in model.parameters() if p.requires_grad]
+    if not trainable:
+        raise ValueError("No trainable parameters found. Check LoRA target_modules.")
     optimizer = torch.optim.AdamW(trainable, lr=lr, weight_decay=0.01)
 
     metrics: list[PostTrainStepMetric] = []
@@ -414,6 +438,12 @@ def run_grpo(
             total_loss = total_loss + (-torch.minimum(surr1, surr2) + kl_coef * kl) / group_size
             total_kl += float(kl.item()) / group_size
 
+        loss_val = float(total_loss.item())
+        if not math.isfinite(loss_val):
+            raise RuntimeError(
+                f"GRPO diverged at step {step}: non-finite loss ({loss_val}). "
+                "Try lowering learning rate."
+            )
         total_loss.backward()
         torch.nn.utils.clip_grad_norm_(trainable, 1.0)
         optimizer.step()
@@ -421,7 +451,7 @@ def run_grpo(
         metrics.append(
             PostTrainStepMetric(
                 step=step,
-                loss=round(float(total_loss.item()), 5),
+                loss=round(loss_val, 5),
                 aux_metric=round(float(mean_r.item()), 4),
                 kl_div=round(total_kl, 5),
             )

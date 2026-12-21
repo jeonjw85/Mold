@@ -16,7 +16,7 @@ from typing import Literal
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from pypdf import PdfReader
 
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
@@ -40,6 +40,19 @@ class CuratorConfig(BaseModel):
     shingle_size: int = Field(default=5, ge=2)
     text_column: str = "text"
 
+    @model_validator(mode="after")
+    def _validate_bounds(self) -> CuratorConfig:
+        if self.min_chars > self.max_chars:
+            raise ValueError(
+                f"min_chars ({self.min_chars}) cannot exceed max_chars ({self.max_chars})."
+            )
+        if self.near_dedup and self.minhash_num_perm % self.minhash_bands != 0:
+            raise ValueError(
+                f"minhash_num_perm ({self.minhash_num_perm}) must be divisible by "
+                f"minhash_bands ({self.minhash_bands})."
+            )
+        return self
+
 
 class CuratorReport(BaseModel):
     input_docs: int
@@ -57,9 +70,16 @@ def ingest_documents(paths: list[Path], text_column: str = "text") -> list[str]:
     """Read raw text documents from `.txt`, `.md`, `.jsonl`, `.parquet`, and `.pdf` files."""
     docs: list[str] = []
     for path in paths:
+        if not path.is_file():
+            raise FileNotFoundError(f"Input file not found: {path}")
         suffix = path.suffix.lower()
         if suffix == ".parquet":
-            table = pq.read_table(path)
+            try:
+                table = pq.read_table(path)
+            except Exception as exc:  # noqa: BLE001
+                raise ValueError(f"Failed to read Parquet file '{path.name}': {exc}") from exc
+            if not table.column_names:
+                continue
             col_name = (
                 text_column
                 if text_column in table.column_names
@@ -69,23 +89,31 @@ def ingest_documents(paths: list[Path], text_column: str = "text") -> list[str]:
                 if val is not None and str(val).strip():
                     docs.append(str(val))
         elif suffix == ".pdf":
-            reader = PdfReader(str(path))
-            page_texts = [(page.extract_text() or "").strip() for page in reader.pages]
+            try:
+                reader = PdfReader(str(path))
+                page_texts = [(page.extract_text() or "").strip() for page in reader.pages]
+            except Exception as exc:  # noqa: BLE001
+                raise ValueError(f"Failed to extract text from PDF '{path.name}': {exc}") from exc
             joined = "\n\n".join(t for t in page_texts if t)
             if joined:
                 docs.append(joined)
         elif suffix == ".jsonl":
-            with path.open("r", encoding="utf-8") as fh:
+            with path.open("r", encoding="utf-8", errors="replace") as fh:
                 for line in fh:
                     line = line.strip()
                     if not line:
                         continue
-                    obj = json.loads(line)
+                    try:
+                        obj = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(obj, dict):
+                        continue
                     val = obj.get(text_column) or obj.get("content") or ""
                     if val and str(val).strip():
                         docs.append(str(val))
         else:
-            raw = path.read_text(encoding="utf-8")
+            raw = path.read_text(encoding="utf-8", errors="replace")
             for chunk in raw.split("\n\n"):
                 if chunk.strip():
                     docs.append(chunk.strip())

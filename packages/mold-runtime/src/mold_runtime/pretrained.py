@@ -12,7 +12,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from safetensors import safe_open
 from safetensors.torch import load_model, save_file
 
@@ -37,6 +37,7 @@ class PretrainedImportResult(BaseModel):
     total_params: int
     mapped_tensors: int
     skipped_tensors: list[str]
+    warnings: list[str] = Field(default_factory=list)
 
 
 def import_hf_config(hf_cfg: dict[str, Any], name: str | None = None) -> ArchitectureSpec:
@@ -45,15 +46,19 @@ def import_hf_config(hf_cfg: dict[str, Any], name: str | None = None) -> Archite
     arch_name = name or str(hf_cfg.get("_name_or_path", f"hf-{model_type}")).split("/")[-1]
 
     if model_type == "gpt2":
-        d_model = int(hf_cfg["n_embd"])
-        n_layers = int(hf_cfg["n_layer"])
-        n_heads = int(hf_cfg["n_head"])
+        try:
+            d_model = int(hf_cfg["n_embd"])
+            n_layers = int(hf_cfg["n_layer"])
+            n_heads = int(hf_cfg["n_head"])
+            vocab_size = int(hf_cfg["vocab_size"])
+        except KeyError as exc:
+            raise ValueError(f"Incomplete GPT-2 config.json: missing required key {exc}") from exc
         inter = int(hf_cfg.get("n_inner") or 4 * d_model)
         eps = float(hf_cfg.get("layer_norm_epsilon", 1e-5))
         return ArchitectureSpec(
             name=arch_name,
             description=f"Imported Hugging Face GPT-2 config ({n_layers}L, d={d_model})",
-            vocab_size=int(hf_cfg["vocab_size"]),
+            vocab_size=vocab_size,
             max_seq_len=int(hf_cfg.get("n_positions", 1024)),
             d_model=d_model,
             tie_word_embeddings=bool(hf_cfg.get("tie_word_embeddings", True)),
@@ -78,13 +83,19 @@ def import_hf_config(hf_cfg: dict[str, Any], name: str | None = None) -> Archite
         )
 
     # Standard Llama / Mistral / Qwen2 / Qwen3 / Gemma decoder-only family
-    d_model = int(hf_cfg["hidden_size"])
-    n_layers = int(hf_cfg["num_hidden_layers"])
-    n_heads = int(hf_cfg["num_attention_heads"])
+    try:
+        d_model = int(hf_cfg["hidden_size"])
+        n_layers = int(hf_cfg["num_hidden_layers"])
+        n_heads = int(hf_cfg["num_attention_heads"])
+        inter = int(hf_cfg["intermediate_size"])
+        vocab_size = int(hf_cfg["vocab_size"])
+    except KeyError as exc:
+        raise ValueError(
+            f"Unsupported or incomplete HF config for model_type='{model_type}': "
+            f"missing required key {exc}"
+        ) from exc
     n_kv_heads = int(hf_cfg.get("num_key_value_heads", n_heads))
     head_dim = hf_cfg.get("head_dim")
-    inter = int(hf_cfg["intermediate_size"])
-    vocab_size = int(hf_cfg["vocab_size"])
     max_seq = int(hf_cfg.get("max_position_embeddings", 4096))
     rms_eps = float(hf_cfg.get("rms_norm_eps", 1e-6))
     rope_theta = float(hf_cfg.get("rope_theta", 10000.0))
@@ -185,7 +196,10 @@ def import_hf_checkpoint(
         )
         src_path = Path(downloaded)
 
-    hf_cfg = json.loads((src_path / "config.json").read_text(encoding="utf-8"))
+    cfg_path = src_path / "config.json"
+    if not cfg_path.is_file():
+        raise FileNotFoundError(f"HF config.json not found in {src_path}")
+    hf_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     model_type = str(hf_cfg.get("model_type", "llama")).lower()
     spec = import_hf_config(hf_cfg, name=name)
 
@@ -223,9 +237,15 @@ def import_hf_checkpoint(
     (out / "model.py").write_text(model_py, encoding="utf-8")
     (out / "verify.py").write_text(generate_pytorch_project(spec).verify_py, encoding="utf-8")
 
+    warnings: list[str] = []
     tok_src = src_path / "tokenizer.json"
     if tok_src.is_file():
         shutil.copy2(tok_src, out / "tokenizer.json")
+    else:
+        warnings.append(
+            "tokenizer.json not found in HF source; convert or add a fast tokenizer.json "
+            "before running Playground, Eval, or Post-training."
+        )
 
     total_params = sum(p.numel() for p in model.parameters())
     state = {
@@ -245,4 +265,5 @@ def import_hf_checkpoint(
         total_params=total_params,
         mapped_tensors=len(remapped),
         skipped_tensors=skipped,
+        warnings=warnings,
     )

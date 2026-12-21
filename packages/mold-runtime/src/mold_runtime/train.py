@@ -80,8 +80,22 @@ class TrainRunResult(BaseModel):
 
 
 def resolve_device(requested: Literal["auto", "cuda", "mps", "cpu"]) -> torch.device:
-    if requested != "auto":
-        return torch.device(requested)
+    if requested == "cuda":
+        if not torch.cuda.is_available():
+            raise RuntimeError(
+                "Requested CUDA device is not available on this host. "
+                "Use device='auto' or 'cpu'."
+            )
+        return torch.device("cuda")
+    if requested == "mps":
+        if getattr(torch.backends, "mps", None) is None or not torch.backends.mps.is_available():
+            raise RuntimeError(
+                "Requested Apple MPS device is not available on this host. "
+                "Use device='auto' or 'cpu'."
+            )
+        return torch.device("mps")
+    if requested == "cpu":
+        return torch.device("cpu")
     if torch.cuda.is_available():
         return torch.device("cuda")
     if getattr(torch.backends, "mps", None) is not None and torch.backends.mps.is_available():
@@ -293,9 +307,13 @@ def run_pretrain(
 
     start_step = 0
     tokens_seen = 0
+    resumed_last_loss = 0.0
     if resume_from is not None:
         resume_dir = Path(resume_from)
-        load_model(model, str(resume_dir / "model.safetensors"))
+        resume_weights = resume_dir / "model.safetensors"
+        if not resume_weights.is_file():
+            raise FileNotFoundError(f"Resume checkpoint weights not found: {resume_weights}")
+        load_model(model, str(resume_weights))
         opt_path = resume_dir / "optimizer.pt"
         if opt_path.is_file():
             optimizer.load_state_dict(torch.load(opt_path, map_location=device, weights_only=True))
@@ -304,6 +322,7 @@ def run_pretrain(
             state = json.loads(state_path.read_text(encoding="utf-8"))
             start_step = int(state.get("step", 0))
             tokens_seen = int(state.get("tokens_seen", 0))
+            resumed_last_loss = float(state.get("last_loss", 0.0))
 
     run_dir = Path(config.output_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -324,7 +343,7 @@ def run_pretrain(
     rng = torch.Generator().manual_seed(config.seed + start_step)
     t_start = time.perf_counter()
     events: list[TrainStepEvent] = []
-    last_train_loss = 0.0
+    last_train_loss = resumed_last_loss
     last_val_loss: float | None = None
     stopped_early = False
     completed_step = start_step
@@ -371,6 +390,11 @@ def run_pretrain(
         if scaler is not None:
             scaler.unscale_(optimizer)
         grad_norm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), config.max_grad_norm))
+        if not math.isfinite(accum_loss) or not math.isfinite(grad_norm):
+            raise RuntimeError(
+                f"Training diverged at step {step}: loss={accum_loss}, grad_norm={grad_norm}. "
+                "Try lowering learning rate or switching precision to fp32."
+            )
         if scaler is not None:
             scaler.step(optimizer)
             scaler.update()

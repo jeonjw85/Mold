@@ -48,20 +48,27 @@ class TokenizeInspection(BaseModel):
 
 
 def iter_corpus_texts(paths: list[Path]) -> Iterable[str]:
-    """Stream text documents from `.txt` or `.jsonl` files."""
+    """Stream text documents from `.txt` or `.jsonl` files, skipping malformed JSON lines."""
     for path in paths:
-        if path.suffix == ".jsonl":
-            with path.open("r", encoding="utf-8") as fh:
+        if not path.is_file():
+            raise FileNotFoundError(f"Corpus file not found: {path}")
+        if path.suffix.lower() == ".jsonl":
+            with path.open("r", encoding="utf-8", errors="replace") as fh:
                 for line in fh:
                     line = line.strip()
                     if not line:
                         continue
-                    obj = json.loads(line)
+                    try:
+                        obj = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(obj, dict):
+                        continue
                     text = obj.get("text") or obj.get("content") or ""
                     if text:
                         yield str(text)
         else:
-            raw = path.read_text(encoding="utf-8")
+            raw = path.read_text(encoding="utf-8", errors="replace")
             # Split into paragraph/document chunks so BPE & sharding work cleanly
             for chunk in raw.split("\n\n"):
                 chunk = chunk.strip()
@@ -121,6 +128,8 @@ def load_tokenizer(path_or_dir: str | Path) -> Tokenizer:
     path = Path(path_or_dir)
     if path.is_dir():
         path = path / "tokenizer.json"
+    if not path.is_file():
+        raise FileNotFoundError(f"Tokenizer file not found: {path}")
     return Tokenizer.from_file(str(path))
 
 

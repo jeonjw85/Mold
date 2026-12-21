@@ -533,6 +533,11 @@ def run_mlx_pretrain(
     np_dtype = np.uint16 if manifest.dtype == "uint16" else np.uint32
     train_data = np.memmap(manifest.train_path, dtype=np_dtype, mode="r")
     val_data = np.memmap(manifest.val_path, dtype=np_dtype, mode="r")
+    if len(train_data) <= eff_seq_len or len(val_data) <= eff_seq_len:
+        raise ValueError(
+            f"Token shards too small for seq_len={eff_seq_len} "
+            f"(train={len(train_data)}, val={len(val_data)})."
+        )
 
     def sample_batch(arr: np.memmap, rng: np.random.Generator) -> tuple[Any, Any]:
         starts = rng.integers(0, len(arr) - eff_seq_len, size=config.micro_batch_size)
@@ -617,6 +622,11 @@ def run_mlx_pretrain(
 
         loss_val = float(loss.item())
         grad_norm_val = float(grad_norm_arr.item())
+        if not math.isfinite(loss_val) or not math.isfinite(grad_norm_val):
+            raise RuntimeError(
+                f"MLX training diverged at step {step}: loss={loss_val}, "
+                f"grad_norm={grad_norm_val}. Try lowering learning rate."
+            )
         tokens_seen += tokens_per_step
         dt = max(1e-6, time.perf_counter() - st0)
         elapsed = time.perf_counter() - t0

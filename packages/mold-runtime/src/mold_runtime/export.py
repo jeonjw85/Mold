@@ -50,6 +50,8 @@ def export_safetensors_bundle(
 ) -> ExportArtifact:
     """Package a self-contained Safetensors + standalone PyTorch + Tokenizer release bundle."""
     src = Path(checkpoint_dir)
+    if not (src / "model.safetensors").is_file():
+        raise FileNotFoundError(f"Checkpoint weights not found: {src / 'model.safetensors'}")
     dst = Path(output_dir)
     dst.mkdir(parents=True, exist_ok=True)
 
@@ -104,6 +106,9 @@ def export_gguf(
 ) -> ExportArtifact:
     """Write a spec-compliant GGUF v3 binary file directly from a Mold checkpoint."""
     src = Path(checkpoint_dir)
+    for required in ("config.json", "model.safetensors"):
+        if not (src / required).is_file():
+            raise FileNotFoundError(f"Checkpoint is missing required file '{required}': {src}")
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
 
@@ -170,6 +175,8 @@ def export_gguf(
 def inspect_gguf_header(path: str | Path) -> dict[str, Any]:
     """Parse and verify a GGUF binary header (magic, version, tensor count, KV metadata)."""
     raw = Path(path).read_bytes()
+    if len(raw) < 24:
+        raise ValueError(f"Truncated GGUF file ({len(raw)} bytes < 24-byte header)")
     if raw[:4] != GGUF_MAGIC:
         raise ValueError(f"Invalid GGUF magic: {raw[:4]!r}")
     version, tensor_count, kv_count = struct.unpack_from("<IQQ", raw, 4)
@@ -221,7 +228,12 @@ def list_checkpoints(runs_dir: str | Path) -> list[dict[str, Any]]:
         ckpt_dir = ckpt.parent
         if not (ckpt_dir / "model.safetensors").is_file():
             continue
-        state = json.loads(ckpt.read_text(encoding="utf-8"))
+        try:
+            state = json.loads(ckpt.read_text(encoding="utf-8"))
+            if not isinstance(state, dict):
+                continue
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+            continue
         run_label = (
             ckpt_dir.parent.parent.name
             if ckpt_dir.parent.name == "run"
