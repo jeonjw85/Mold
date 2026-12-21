@@ -126,3 +126,44 @@ def test_mlx_e2e_pretrain_cross_loads_into_pytorch_playground_and_gguf(tmp_path:
 
     gguf_art = next(e for e in res.exports if e.format == "gguf_f16")
     assert inspect_gguf_header(gguf_art.output_path)["version"] == 3
+
+
+def test_mlx_init_matches_spec_and_residual_scaling() -> None:
+    import math
+
+    import mlx.core as mx
+
+    mx.random.seed(123)
+    spec = ArchitectureSpec(
+        name="mlx-init-test",
+        vocab_size=512,
+        max_seq_len=64,
+        d_model=128,
+        stages=[
+            BlockStage(
+                name="s",
+                repeat=4,
+                blocks=[
+                    BlockSpec(
+                        name="b",
+                        mixer=AttentionMixer(n_heads=4, n_kv_heads=2, head_dim=32),
+                        ffn=DenseFfn(activation="swiglu", intermediate_size=256),
+                    )
+                ],
+            )
+        ],
+    )
+    model = build_mlx_model(spec)
+    mx.eval(model.parameters())
+
+    base_std = spec.init.std
+    resid_std = base_std / math.sqrt(2.0 * len(model.blocks))
+    tok_std = float(mx.std(model.tok_emb.weight).item())
+    q_std = float(mx.std(model.blocks[0].mixer.q_proj.weight).item())
+    o_std = float(mx.std(model.blocks[0].mixer.o_proj.weight).item())
+    down_std = float(mx.std(model.blocks[0].ffn.down_proj.weight).item())
+
+    assert abs(tok_std - base_std) < 0.004, f"tok_emb std={tok_std}, expected ~{base_std}"
+    assert abs(q_std - base_std) < 0.004, f"q_proj std={q_std}, expected ~{base_std}"
+    assert abs(o_std - resid_std) < 0.002, f"o_proj std={o_std}, expected ~{resid_std}"
+    assert abs(down_std - resid_std) < 0.002, f"down_proj std={down_std}, expected ~{resid_std}"

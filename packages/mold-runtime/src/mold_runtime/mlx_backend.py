@@ -485,6 +485,25 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
                 if arch.tie_word_embeddings
                 else nn.Linear(arch.d_model, arch.vocab_size, bias=False)
             )
+            self._init_weights(arch)
+
+        def _init_weights(self, arch: ArchitectureSpec) -> None:
+            std = float(arch.init.std)
+            n_layers = max(1, len(self.blocks))
+            resid_std = (
+                std / math.sqrt(2.0 * n_layers)
+                if arch.init.residual_scaling in ("gpt2", "mup")
+                else std
+            )
+            for name, module in self.named_modules():
+                if isinstance(module, nn.Linear):
+                    is_resid = name.endswith(("o_proj", "out_proj", "down_proj"))
+                    w_std = resid_std if is_resid else std
+                    module.weight = mx.random.normal(module.weight.shape, scale=w_std)
+                    if "bias" in module and module.bias is not None:
+                        module.bias = mx.zeros_like(module.bias)
+                elif isinstance(module, nn.Embedding):
+                    module.weight = mx.random.normal(module.weight.shape, scale=std)
 
         def __call__(self, input_ids: Any) -> tuple[Any, Any | None]:
             _, seq_len = input_ids.shape
@@ -598,7 +617,24 @@ def run_mlx_pretrain(
     mx.eval(model.parameters())
     total_params = count_mlx_params(model)
     model_py = generate_pytorch_project(spec).model_py
-    optimizer = optim.AdamW(learning_rate=config.lr, weight_decay=config.weight_decay)
+
+    class _SelectiveAdamW(optim.AdamW):
+        """AdamW matching PyTorch `_build_adamw`: bias_correction=True, betas=(0.9, 0.95),
+        and weight decay applied only to 2D+ weight matrices (not 1D norm/bias tensors)."""
+
+        def apply_single(self, gradient: Any, parameter: Any, state: dict[str, Any]) -> Any:
+            if parameter.ndim >= 2 and self.weight_decay > 0.0:
+                lr_arr = self.learning_rate.astype(gradient.dtype)
+                parameter = parameter * (1 - lr_arr * self.weight_decay)
+            return optim.Adam.apply_single(self, gradient, parameter, state)
+
+    optimizer = _SelectiveAdamW(
+        learning_rate=config.lr,
+        betas=[0.9, 0.95],
+        eps=1e-8,
+        weight_decay=config.weight_decay,
+        bias_correction=True,
+    )
 
     def loss_fn(mdl: Any, x: Any, y: Any) -> Any:
         logits, aux = mdl(x)
