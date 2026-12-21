@@ -211,8 +211,9 @@ def apply_rope(
     k: torch.Tensor,
     theta: float = 10000.0,
     yarn_scale: float = 1.0,
+    style: str = "interleaved",
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """Apply Rotary Position Embedding to (B, H, T, D) tensors."""
+    """Apply Rotary Position Embedding (`interleaved` or HF `neox` half-split) to (B, H, T, D)."""
     seq_len = q.size(-2)
     head_dim = q.size(-1)
     inv_freq = 1.0 / (
@@ -222,6 +223,16 @@ def apply_rope(
     freqs = torch.outer(positions, inv_freq)
     cos = freqs.cos().to(q.dtype)[None, None, :, :]
     sin = freqs.sin().to(q.dtype)[None, None, :, :]
+
+    if style == "neox":
+        half = head_dim // 2
+
+        def _rotate_neox(x: torch.Tensor) -> torch.Tensor:
+            x1 = x[..., :half]
+            x2 = x[..., half:]
+            return torch.cat((x1 * cos - x2 * sin, x2 * cos + x1 * sin), dim=-1)
+
+        return _rotate_neox(q), _rotate_neox(k)
 
     def _rotate(x: torch.Tensor) -> torch.Tensor:
         x1 = x[..., 0::2]
@@ -277,6 +288,7 @@ class CausalSelfAttention(nn.Module):
         self.pos_type: str = pos_cfg["type"]
         self.rope_theta: float = pos_cfg["rope_theta"]
         self.yarn_scale: float = pos_cfg["yarn_scale"]
+        self.rope_style: str = pos_cfg.get("rope_style", "interleaved")
 
         q_dim = self.n_heads * self.head_dim
         kv_dim = self.n_kv_heads * self.head_dim
@@ -303,7 +315,9 @@ class CausalSelfAttention(nn.Module):
             k = self.k_norm(k)
 
         if self.pos_type == "rope":
-            q, k = apply_rope(q, k, theta=self.rope_theta, yarn_scale=self.yarn_scale)
+            q, k = apply_rope(
+                q, k, theta=self.rope_theta, yarn_scale=self.yarn_scale, style=self.rope_style
+            )
 
         if self.kv_repeat > 1:
             k = k.repeat_interleave(self.kv_repeat, dim=1)

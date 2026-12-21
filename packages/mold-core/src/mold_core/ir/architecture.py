@@ -33,6 +33,7 @@ class PosEncodingConfig(BaseModel):
     type: Literal["rope", "learned_abs", "alibi", "none"] = "rope"
     rope_theta: float = Field(default=10000.0, gt=0)
     yarn_scale: float = Field(default=1.0, ge=1.0)
+    rope_style: Literal["interleaved", "neox"] = "interleaved"
 
 
 class InitConfig(BaseModel):

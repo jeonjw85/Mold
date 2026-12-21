@@ -107,7 +107,9 @@ def import_hf_config(hf_cfg: dict[str, Any], name: str | None = None) -> Archite
         max_seq_len=max_seq,
         d_model=d_model,
         tie_word_embeddings=bool(hf_cfg.get("tie_word_embeddings", False)),
-        pos_encoding=PosEncodingConfig(type="rope", rope_theta=rope_theta),
+        pos_encoding=PosEncodingConfig(
+            type="rope", rope_theta=rope_theta, rope_style="neox"
+        ),
         final_norm=NormConfig(type="rms_norm", eps=rms_eps),
         init=InitConfig(std=float(hf_cfg.get("initializer_range", 0.02))),
         stages=[

@@ -57,6 +57,7 @@ def test_import_hf_configs_llama_qwen3_gpt2() -> None:
     )
     assert llama_spec.name == "Llama-3.2-1B"
     assert llama_spec.total_layers == 16
+    assert llama_spec.pos_encoding.rope_style == "neox"
     assert analyze(llama_spec).is_valid
 
     qwen3_spec = import_hf_config(

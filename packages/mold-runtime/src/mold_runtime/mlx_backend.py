@@ -74,8 +74,12 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
             return nn.relu(x)
         raise ValueError(f"Unsupported activation: {name}")
 
-    def apply_rope_interleaved(
-        q: Any, k: Any, theta: float = 10000.0, yarn_scale: float = 1.0
+    def apply_rope_fn(
+        q: Any,
+        k: Any,
+        theta: float = 10000.0,
+        yarn_scale: float = 1.0,
+        style: str = "interleaved",
     ) -> tuple[Any, Any]:
         seq_len = q.shape[2]
         head_dim = q.shape[3]
@@ -84,6 +88,16 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
         freqs = positions[:, None] * inv_freq[None, :]
         cos = mx.cos(freqs).astype(q.dtype)[None, None, :, :]
         sin = mx.sin(freqs).astype(q.dtype)[None, None, :, :]
+
+        if style == "neox":
+            half = head_dim // 2
+
+            def _rot_neox(x: Any) -> Any:
+                x1 = x[..., :half]
+                x2 = x[..., half:]
+                return mx.concatenate([x1 * cos - x2 * sin, x2 * cos + x1 * sin], axis=-1)
+
+            return _rot_neox(q), _rot_neox(k)
 
         def _rot(x: Any) -> Any:
             x1 = x[..., 0::2]
@@ -127,6 +141,7 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
             self.pos_type = pos_cfg.type
             self.rope_theta = pos_cfg.rope_theta
             self.yarn_scale = pos_cfg.yarn_scale
+            self.rope_style = pos_cfg.rope_style
             self.qk_norm = cfg.qk_norm
 
             q_dim = self.n_heads * self.head_dim
@@ -161,7 +176,7 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
                 q = self.q_norm(q)
                 k = self.k_norm(k)
             if self.pos_type == "rope":
-                q, k = apply_rope_interleaved(q, k, self.rope_theta, self.yarn_scale)
+                q, k = apply_rope_fn(q, k, self.rope_theta, self.yarn_scale, self.rope_style)
 
             mask: Any = "causal"
             if self.pos_type == "alibi":
@@ -189,6 +204,7 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
             self.scale = self.qk_head_dim**-0.5
             self.rope_theta = pos_cfg.rope_theta
             self.yarn_scale = pos_cfg.yarn_scale
+            self.rope_style = pos_cfg.rope_style
 
             if self.q_lora_rank is None:
                 self.q_proj = nn.Linear(d_model, self.n_heads * self.qk_head_dim, bias=cfg.bias)
@@ -230,7 +246,7 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
             v = kv[..., self.qk_nope_head_dim :]
 
             k_pe = k_pe.reshape(bsz, seq_len, 1, self.qk_rope_head_dim).transpose(0, 2, 1, 3)
-            q_pe, k_pe = apply_rope_interleaved(q_pe, k_pe, self.rope_theta, self.yarn_scale)
+            q_pe, k_pe = apply_rope_fn(q_pe, k_pe, self.rope_theta, self.yarn_scale, "interleaved")
             k_pe = mx.broadcast_to(k_pe, (bsz, self.n_heads, seq_len, self.qk_rope_head_dim))
 
             q_full = mx.concatenate([q_nope, q_pe], axis=-1)
