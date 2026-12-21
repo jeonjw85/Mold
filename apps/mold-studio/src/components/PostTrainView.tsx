@@ -55,7 +55,7 @@ function PostTrainCurve({
         <span className="text-xs font-semibold text-zinc-300">
           {t("{method} Loss Trajectory", { method: method.toUpperCase() })}
         </span>
-        <span className="font-mono text-[13px] text-[#dfb86c]">
+        <span className="font-mono text-[13px] text-[#a8cbe6]">
           {metrics[0].loss.toFixed(4)} → {metrics[metrics.length - 1].loss.toFixed(4)}
         </span>
       </div>
@@ -78,7 +78,7 @@ function PostTrainCurve({
             </g>
           );
         })}
-        <path d={path} fill="none" stroke="#d2a148" strokeWidth="2" />
+        <path d={path} fill="none" stroke="#6fa8d1" strokeWidth="2" />
       </svg>
     </div>
   );
@@ -327,13 +327,13 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
               value={hfSource}
               onChange={(e) => setHfSource(e.target.value)}
               placeholder={t("Local HF dir or repo (Llama / Qwen / Mistral)")}
-              className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
+              className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#4f8fbf]"
             />
             <button
               type="button"
               disabled={!hfSource.trim() || importing}
               onClick={handleImportHf}
-              className="flex w-full items-center justify-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 py-1.5 text-xs text-zinc-200 hover:border-[#bd8f3a]/60 disabled:opacity-40"
+              className="flex w-full items-center justify-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 py-1.5 text-xs text-zinc-200 hover:border-[#4f8fbf]/60 disabled:opacity-40"
             >
               {importing ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -398,7 +398,7 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
                   <button
                     type="button"
                     onClick={() => onCompareInEval(selectedCkpt, result.checkpoint_dir)}
-                    className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-[#bd8f3a]/60"
+                    className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-[#4f8fbf]/60"
                   >
                     {t("Regression Diff")}
                   </button>

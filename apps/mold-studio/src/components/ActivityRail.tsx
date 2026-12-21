@@ -82,12 +82,12 @@ export function ActivityRail({ activeTab, onTabChange }: ActivityRailProps) {
                 title={t(label)}
                 className={`relative flex w-full flex-col items-center gap-0.5 rounded-lg py-1.5 transition ${
                   active
-                    ? "bg-zinc-800/90 text-[#dfb86c]"
+                    ? "bg-zinc-800/90 text-[#a8cbe6]"
                     : "text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200"
                 }`}
               >
                 {active && (
-                  <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-r bg-[#d2a148]" />
+                  <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-r bg-[#6fa8d1]" />
                 )}
                 <Icon className="h-4 w-4" />
                 <span className="text-[11px] font-medium leading-none">{t(label)}</span>

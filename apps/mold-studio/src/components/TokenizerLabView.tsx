@@ -5,7 +5,7 @@ import { useI18n } from "../i18n";
 import type { TokenizeInspection, TokenizerManifest } from "../types";
 
 const PILL_COLORS = [
-  "border-[#bd8f3a]/40 bg-[#bd8f3a]/15 text-[#e9d1a0]",
+  "border-[#4f8fbf]/40 bg-[#4f8fbf]/15 text-[#d3e4f2]",
   "border-[#7d9180]/40 bg-[#7d9180]/15 text-[#c9d6c9]",
   "border-emerald-500/40 bg-emerald-500/15 text-emerald-200",
   "border-amber-500/40 bg-amber-500/15 text-amber-200",
@@ -118,7 +118,7 @@ export function TokenizerLabView() {
       {/* Left: BPE Trainer */}
       <aside className="flex w-88 shrink-0 flex-col border-r border-zinc-800 bg-[#151814]">
         <div className="flex items-center gap-2 border-b border-zinc-800 px-4 py-3 text-xs font-semibold text-zinc-200">
-          <Scissors className="h-4 w-4 text-[#d2a148]" />
+          <Scissors className="h-4 w-4 text-[#6fa8d1]" />
           {t("Byte-Level BPE Trainer")}
         </div>
 
@@ -144,7 +144,7 @@ export function TokenizerLabView() {
               type="checkbox"
               checked={useSampleCorpus}
               onChange={(e) => setUseSampleCorpus(e.target.checked)}
-              className="h-3.5 w-3.5 accent-[#d2a148]"
+              className="h-3.5 w-3.5 accent-[#6fa8d1]"
             />
           </label>
 
@@ -157,7 +157,7 @@ export function TokenizerLabView() {
               value={corpusText}
               onChange={(e) => setCorpusText(e.target.value)}
               placeholder={t("Paste domain text, Korean documents, or code snippets to train custom BPE merges…")}
-              className="w-full resize-none rounded-md border border-zinc-800 bg-zinc-950 p-2.5 font-mono text-xs text-zinc-200 outline-none focus:border-[#bd8f3a]"
+              className="w-full resize-none rounded-md border border-zinc-800 bg-zinc-950 p-2.5 font-mono text-xs text-zinc-200 outline-none focus:border-[#4f8fbf]"
             />
           </label>
 
@@ -165,7 +165,7 @@ export function TokenizerLabView() {
             type="button"
             disabled={training}
             onClick={handleTrain}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#bd8f3a] py-2 text-xs font-semibold text-zinc-950 transition hover:bg-[#d2a148] disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#4f8fbf] py-2 text-xs font-semibold text-zinc-950 transition hover:bg-[#6fa8d1] disabled:opacity-50"
           >
             {training ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
             {training ? t("Training BPE Tokenizer…") : t("Train BPE Tokenizer")}
@@ -215,9 +215,9 @@ export function TokenizerLabView() {
                   key={s.label}
                   type="button"
                   onClick={() => setInspectText(s.text)}
-                  className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:border-[#bd8f3a]/60 hover:text-[#dfb86c]"
+                  className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:border-[#4f8fbf]/60 hover:text-[#a8cbe6]"
                 >
-                  <Sparkles className="h-3 w-3 text-[#d2a148]" />
+                  <Sparkles className="h-3 w-3 text-[#6fa8d1]" />
                   {t(s.label)}
                 </button>
               ))}
@@ -229,7 +229,7 @@ export function TokenizerLabView() {
             value={inspectText}
             onChange={(e) => setInspectText(e.target.value)}
             placeholder={t("Type text to inspect tokenization…")}
-            className="w-full rounded-xl border border-zinc-800 bg-[#1a1d19] p-3.5 font-mono text-xs leading-relaxed text-zinc-100 outline-none focus:border-[#bd8f3a]"
+            className="w-full rounded-xl border border-zinc-800 bg-[#1a1d19] p-3.5 font-mono text-xs leading-relaxed text-zinc-100 outline-none focus:border-[#4f8fbf]"
           />
 
           {/* KPI Strip */}
@@ -263,7 +263,7 @@ export function TokenizerLabView() {
                 <div className="text-[13px] font-semibold text-zinc-400">
                   {card.label}
                 </div>
-                <div className="mt-1 font-mono text-xl font-semibold text-[#dfb86c] tabular-nums">
+                <div className="mt-1 font-mono text-xl font-semibold text-[#a8cbe6] tabular-nums">
                   {card.value}
                 </div>
                 <div className="mt-0.5 font-mono text-[13px] text-zinc-500">{card.sub}</div>
@@ -277,7 +277,7 @@ export function TokenizerLabView() {
               <span className="text-xs font-semibold text-zinc-300">
                 {t("Tokenized Pieces")}
               </span>
-              {inspecting && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#d2a148]" />}
+              {inspecting && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#6fa8d1]" />}
             </div>
 
             {inspection ? (

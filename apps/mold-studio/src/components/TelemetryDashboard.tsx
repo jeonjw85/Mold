@@ -95,7 +95,7 @@ function ContextScalingChart({
     .join(" ");
   const areaPath = `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
 
-  const strokeColor = mode === "cache" ? "#d2a148" : "#8fa692";
+  const strokeColor = mode === "cache" ? "#6fa8d1" : "#8fa692";
 
   return (
     <div className="space-y-2">
@@ -105,7 +105,7 @@ function ContextScalingChart({
             type="button"
             onClick={() => setMode("cache")}
             className={`rounded px-1.5 py-0.5 transition ${
-              mode === "cache" ? "bg-[#bd8f3a]/20 text-[#dfb86c]" : "text-zinc-400"
+              mode === "cache" ? "bg-[#4f8fbf]/20 text-[#a8cbe6]" : "text-zinc-400"
             }`}
           >
             {t("KV+SSM Cache")}
@@ -229,7 +229,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
         >
           <ChevronLeft className="h-3.5 w-3.5" />
         </button>
-        <Gauge className="h-3.5 w-3.5 text-[#d2a148]" />
+        <Gauge className="h-3.5 w-3.5 text-[#6fa8d1]" />
         <span className="font-mono text-[13px] text-zinc-500 [writing-mode:vertical-rl]">
           {t("Telemetry")}
         </span>
@@ -238,7 +238,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
   }
 
   const vramSegments = [
-    { label: "Weights", bytes: m.weights_bytes, color: "bg-[#d2a148]" },
+    { label: "Weights", bytes: m.weights_bytes, color: "bg-[#6fa8d1]" },
     { label: "Grads", bytes: m.gradients_bytes, color: "bg-sky-500" },
     { label: "Optimizer", bytes: m.optimizer_bytes, color: "bg-[#7d9180]" },
     { label: "Activations", bytes: m.activations_bytes, color: "bg-amber-400" },
@@ -247,7 +247,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
   ];
 
   const paramSegments = [
-    { label: "Emb/Head", count: p.token_embedding + p.pos_embedding + p.lm_head, color: "bg-[#d2a148]" },
+    { label: "Emb/Head", count: p.token_embedding + p.pos_embedding + p.lm_head, color: "bg-[#6fa8d1]" },
     { label: "Attn/MLA/SSM", count: p.attention + p.mla + p.ssm, color: "bg-[#9aae9c]" },
     {
       label: "FFN Active",
@@ -265,7 +265,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
     <aside className="flex h-full w-[420px] shrink-0 flex-col border-l border-zinc-800/90 bg-[#151814] xl:w-[460px]">
       <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-2.5">
         <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
-          <Gauge className="h-3.5 w-3.5 text-[#d2a148]" />
+          <Gauge className="h-3.5 w-3.5 text-[#6fa8d1]" />
           {t("Pre-Flight Telemetry")}
         </div>
         <div className="flex items-center gap-1.5">
@@ -292,7 +292,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
                   ? "border-rose-500/40 bg-rose-500/10 text-rose-200"
                   : d.severity === "warning"
                     ? "border-amber-500/35 bg-amber-500/10 text-amber-200"
-                    : "border-[#bd8f3a]/30 bg-[#bd8f3a]/10 text-[#e9d1a0]";
+                    : "border-[#4f8fbf]/30 bg-[#4f8fbf]/10 text-[#d3e4f2]";
               const Icon =
                 d.severity === "error"
                   ? XCircle
@@ -343,7 +343,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
                 {t("Inf:")} {fmtBytes(m.total_inference_bytes_at_seq_len)}
               </div>
             </div>
-            <div className="shrink-0 font-mono text-sm font-semibold text-[#dfb86c] tabular-nums">
+            <div className="shrink-0 font-mono text-sm font-semibold text-[#a8cbe6] tabular-nums">
               {(m.total_training_bytes / GIB).toFixed(2)} GiB
             </div>
           </div>
@@ -365,7 +365,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
 
         <TelemetrySection
           title={t("Training Simulation")}
-          icon={<Gauge className="h-3.5 w-3.5 text-[#d2a148]" />}
+          icon={<Gauge className="h-3.5 w-3.5 text-[#6fa8d1]" />}
           right={`Chinchilla: ${fmtNum(s.chinchilla_optimal_tokens)} tok`}
           defaultOpen
         >
@@ -547,7 +547,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
                 type="checkbox"
                 checked={sim.flash_attention}
                 onChange={(e) => onSimChange({ ...sim, flash_attention: e.target.checked })}
-                className="h-3.5 w-3.5 accent-[#d2a148]"
+                className="h-3.5 w-3.5 accent-[#6fa8d1]"
               />
             </label>
           </div>
@@ -555,7 +555,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
 
         <TelemetrySection
           title={t("VRAM Breakdown")}
-          icon={<MemoryStick className="h-3.5 w-3.5 text-[#d2a148]" />}
+          icon={<MemoryStick className="h-3.5 w-3.5 text-[#6fa8d1]" />}
           right={fmtBytes(m.total_training_bytes)}
         >
           <div className="space-y-2">

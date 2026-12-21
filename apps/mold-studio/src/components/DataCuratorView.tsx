@@ -179,7 +179,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
               onClick={() => setMode("collect")}
               className={`flex items-center justify-center gap-1.5 rounded py-1 text-xs font-medium transition ${
                 mode === "collect"
-                  ? "bg-zinc-800 text-[#dfb86c]"
+                  ? "bg-zinc-800 text-[#a8cbe6]"
                   : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
@@ -191,7 +191,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
               onClick={() => setMode("curate")}
               className={`flex items-center justify-center gap-1.5 rounded py-1 text-xs font-medium transition ${
                 mode === "curate"
-                  ? "bg-zinc-800 text-[#dfb86c]"
+                  ? "bg-zinc-800 text-[#a8cbe6]"
                   : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
@@ -231,7 +231,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                       }}
                       className={`rounded border py-1 font-mono text-[13px] transition ${
                         source === s.id
-                          ? "border-[#d2a148]/70 bg-[#bd8f3a]/15 text-[#e9d1a0]"
+                          ? "border-[#6fa8d1]/70 bg-[#4f8fbf]/15 text-[#d3e4f2]"
                           : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
                       }`}
                     >
@@ -247,7 +247,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                   type="text"
                   value={datasetName}
                   onChange={(e) => setDatasetName(e.target.value)}
-                  className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
+                  className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#4f8fbf]"
                 />
               </label>
 
@@ -282,7 +282,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                       value={hfRepoId}
                       onChange={(e) => setHfRepoId(e.target.value)}
                       placeholder={t("e.g. roneneldan/TinyStories")}
-                      className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
+                      className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#4f8fbf]"
                     />
                   </label>
                 </>
@@ -310,7 +310,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                       type="text"
                       value={wikiQuery}
                       onChange={(e) => setWikiQuery(e.target.value)}
-                      className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
+                      className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-[#4f8fbf]"
                     />
                   </label>
                 </div>
@@ -324,7 +324,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                     value={arxivQuery}
                     onChange={(e) => setArxivQuery(e.target.value)}
                     placeholder={t("cat:cs.CL OR cat:cs.LG")}
-                    className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
+                    className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#4f8fbf]"
                   />
                 </label>
               )}
@@ -339,7 +339,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                     value={gitTarget}
                     onChange={(e) => setGitTarget(e.target.value)}
                     placeholder="/path/to/repo or https://github.com/..."
-                    className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
+                    className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#4f8fbf]"
                   />
                 </label>
               )}
@@ -355,7 +355,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                       value={urlLines}
                       onChange={(e) => setUrlLines(e.target.value)}
                       placeholder="https://docs.python.org/3/tutorial/"
-                      className="w-full resize-none rounded-md border border-zinc-800 bg-zinc-950 p-2 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
+                      className="w-full resize-none rounded-md border border-zinc-800 bg-zinc-950 p-2 font-mono text-xs text-zinc-100 outline-none focus:border-[#4f8fbf]"
                     />
                   </label>
                   <label className="flex cursor-pointer items-center justify-between rounded-md border border-zinc-800 bg-zinc-950/60 px-2.5 py-1.5">
@@ -364,7 +364,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                       type="checkbox"
                       checked={respectRobots}
                       onChange={(e) => setRespectRobots(e.target.checked)}
-                      className="h-3.5 w-3.5 accent-[#d2a148]"
+                      className="h-3.5 w-3.5 accent-[#6fa8d1]"
                     />
                   </label>
                 </>
@@ -403,7 +403,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                   type="checkbox"
                   checked={autoCurate}
                   onChange={(e) => setAutoCurate(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-[#d2a148]"
+                  className="h-3.5 w-3.5 accent-[#6fa8d1]"
                 />
               </label>
 
@@ -411,7 +411,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                 type="button"
                 disabled={collecting}
                 onClick={handleCollect}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#bd8f3a] py-2 text-xs font-semibold text-zinc-950 transition hover:bg-[#d2a148] disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#4f8fbf] py-2 text-xs font-semibold text-zinc-950 transition hover:bg-[#6fa8d1] disabled:opacity-50"
               >
                 {collecting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -446,7 +446,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                   step={0.05}
                   value={minAlpha}
                   onChange={(e) => setMinAlpha(Number(e.target.value))}
-                  className="w-full accent-[#d2a148]"
+                  className="w-full accent-[#6fa8d1]"
                 />
               </label>
 
@@ -467,7 +467,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                       type="checkbox"
                       checked={t.checked}
                       onChange={(e) => t.set(e.target.checked)}
-                      className="h-3.5 w-3.5 accent-[#d2a148]"
+                      className="h-3.5 w-3.5 accent-[#6fa8d1]"
                     />
                   </label>
                 ))}
@@ -495,7 +495,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                 type="button"
                 disabled={runningCurate}
                 onClick={handleManualCurate}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#bd8f3a] py-2 text-xs font-semibold text-zinc-950 transition hover:bg-[#d2a148] disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#4f8fbf] py-2 text-xs font-semibold text-zinc-950 transition hover:bg-[#6fa8d1] disabled:opacity-50"
               >
                 {runningCurate ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -508,7 +508,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
               <button
                 type="button"
                 onClick={() => setRawText(SAMPLE_DIRTY_CORPUS)}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 py-1.5 text-xs text-zinc-300 hover:border-[#bd8f3a]/50 hover:text-[#dfb86c]"
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 py-1.5 text-xs text-zinc-300 hover:border-[#4f8fbf]/50 hover:text-[#a8cbe6]"
               >
                 <Sparkles className="h-3.5 w-3.5 text-amber-400" />
                 {t("Load Dirty Sample Corpus")}
@@ -590,7 +590,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
               <div className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-4">
                 <div className="mb-3 flex items-center justify-between">
                   <span className="flex items-center gap-2 text-xs font-semibold text-zinc-300">
-                    <Database className="h-3.5 w-3.5 text-[#d2a148]" />
+                    <Database className="h-3.5 w-3.5 text-[#6fa8d1]" />
                     {t("Saved Local Datasets ({count})", { count: savedDatasets.length })}
                   </span>
                   <button
@@ -615,7 +615,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                             <span className="font-mono text-xs font-semibold text-zinc-100">
                               {ds.name}
                             </span>
-                            <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[13px] text-[#dfb86c]">
+                            <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[13px] text-[#a8cbe6]">
                               {ds.source}
                             </span>
                           </div>
@@ -626,7 +626,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                         <button
                           type="button"
                           onClick={() => onUseDatasetForTrain(ds.path)}
-                          className="flex shrink-0 items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:border-[#bd8f3a]/60 hover:text-[#dfb86c]"
+                          className="flex shrink-0 items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:border-[#4f8fbf]/60 hover:text-[#a8cbe6]"
                         >
                           {t("Use in Pretrain")}
                           <ArrowRight className="h-3 w-3" />
@@ -652,7 +652,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                 rows={7}
                 value={rawText}
                 onChange={(e) => setRawText(e.target.value)}
-                className="w-full rounded-xl border border-zinc-800 bg-[#1a1d19] p-3.5 font-mono text-xs leading-relaxed text-zinc-200 outline-none focus:border-[#bd8f3a]"
+                className="w-full rounded-xl border border-zinc-800 bg-[#1a1d19] p-3.5 font-mono text-xs leading-relaxed text-zinc-200 outline-none focus:border-[#4f8fbf]"
               />
 
               {rep && (

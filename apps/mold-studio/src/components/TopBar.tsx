@@ -107,7 +107,7 @@ export function TopBar({
             if (!nameDraft.trim()) setNameDraft(modelName);
           }}
           aria-label="Architecture Name"
-          className="w-40 rounded border border-transparent bg-zinc-900/70 px-2 py-1 font-mono text-xs font-medium text-zinc-100 outline-none transition hover:border-zinc-700 focus:border-[#bd8f3a]/70 focus:bg-zinc-900"
+          className="w-40 rounded border border-transparent bg-zinc-900/70 px-2 py-1 font-mono text-xs font-medium text-zinc-100 outline-none transition hover:border-zinc-700 focus:border-[#4f8fbf]/70 focus:bg-zinc-900"
         />
 
         <select
@@ -119,7 +119,7 @@ export function TopBar({
               e.target.value = "";
             }
           }}
-          className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-zinc-300 outline-none transition hover:border-zinc-700 focus:border-[#bd8f3a]"
+          className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-zinc-300 outline-none transition hover:border-zinc-700 focus:border-[#4f8fbf]"
         >
           <option value="" disabled>
             {t("Load Preset…")}
@@ -134,7 +134,7 @@ export function TopBar({
         <div className="flex items-center gap-1.5">
           {analyzing ? (
             <span className="flex items-center gap-1 rounded-full bg-zinc-800/80 px-2 py-0.5 text-[14px] text-zinc-300">
-              <Loader2 className="h-3 w-3 animate-spin text-[#d2a148]" />
+              <Loader2 className="h-3 w-3 animate-spin text-[#6fa8d1]" />
               {t("Analyzing")}
             </span>
           ) : isValid ? (
@@ -202,7 +202,7 @@ export function TopBar({
             disabled={!dirty || saving}
             onClick={onSave}
             title={`Save to ${archFile}`}
-            className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 transition hover:border-[#bd8f3a]/60 disabled:opacity-40"
+            className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 transition hover:border-[#4f8fbf]/60 disabled:opacity-40"
           >
             <Save className="h-3.5 w-3.5" />
             {saving ? t("Saving…") : dirty ? t("Save*") : t("Saved")}
@@ -216,7 +216,7 @@ export function TopBar({
             onDownloadModel();
             setDownloadNotice(`${modelName}_model.py`);
           }}
-          className="flex items-center gap-1.5 rounded-md bg-[#bd8f3a] px-2.5 py-1 text-xs font-semibold text-zinc-950 transition hover:bg-[#d2a148] disabled:opacity-40"
+          className="flex items-center gap-1.5 rounded-md bg-[#4f8fbf] px-2.5 py-1 text-xs font-semibold text-zinc-950 transition hover:bg-[#6fa8d1] disabled:opacity-40"
         >
           <Download className="h-3.5 w-3.5" />
           {t("Export model.py")}

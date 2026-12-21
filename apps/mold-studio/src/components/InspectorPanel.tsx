@@ -85,7 +85,7 @@ function NumberInput({
             setDraft(String(Number.isFinite(value) ? value : min));
           }
         }}
-        className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 tabular-nums outline-none focus:border-[#bd8f3a]"
+        className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 tabular-nums outline-none focus:border-[#4f8fbf]"
       />
     </label>
   );
@@ -118,7 +118,7 @@ function NonEmptyTextInput({
         onBlur={() => {
           if (!draft.trim()) setDraft(value);
         }}
-        className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
+        className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#4f8fbf]"
       />
     </label>
   );
@@ -140,7 +140,7 @@ function ToggleRow({
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="h-3.5 w-3.5 accent-[#d2a148]"
+        className="h-3.5 w-3.5 accent-[#6fa8d1]"
       />
     </label>
   );
@@ -173,7 +173,7 @@ function NormEditor({
                 bias: e.target.value === "rms_norm" ? false : norm.bias,
               })
             }
-            className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
+            className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-[#4f8fbf]"
           >
             <option value="rms_norm">RMSNorm</option>
             <option value="layer_norm">LayerNorm</option>
@@ -281,10 +281,10 @@ export function InspectorPanel({
     <aside className="flex h-full w-80 shrink-0 flex-col border-r border-zinc-800/90 bg-[#151814] xl:w-[22rem]">
       <div className="flex items-center justify-between border-b border-zinc-800 px-3.5 py-2.5">
         <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
-          <Sliders className="h-3.5 w-3.5 text-[#d2a148]" />
+          <Sliders className="h-3.5 w-3.5 text-[#6fa8d1]" />
           {t("Inspector")}
         </div>
-        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[13px] text-[#dfb86c]">
+        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[13px] text-[#a8cbe6]">
           {selected.kind === "block"
             ? `stage[${selected.stageIdx}].block[${selected.blockIdx}]`
             : selected.kind === "stage"
@@ -377,7 +377,7 @@ export function InspectorPanel({
                     },
                   })
                 }
-                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
+                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-[#4f8fbf]"
               >
                 <option value="rope">{t("RoPE (Rotary)")}</option>
                 <option value="alibi">{t("ALiBi")}</option>
@@ -425,7 +425,7 @@ export function InspectorPanel({
                           },
                         })
                       }
-                      className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
+                      className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#4f8fbf]"
                     >
                       <option value="interleaved">interleaved (Meta / GGML)</option>
                       <option value="neox">neox (HF Llama / Qwen / Mistral)</option>
@@ -466,7 +466,7 @@ export function InspectorPanel({
                         },
                       })
                     }
-                    className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
+                    className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-[#4f8fbf]"
                   >
                     <option value="gpt2">GPT-2 (1/√2L)</option>
                     <option value="mup">μP</option>
@@ -523,7 +523,7 @@ export function InspectorPanel({
                         onChange({ ...spec, stages });
                         onSelect({ kind: "stage", stageIdx: idx + 1 });
                       }}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800/80 py-1.5 text-xs text-zinc-200 hover:border-[#bd8f3a]/60"
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800/80 py-1.5 text-xs text-zinc-200 hover:border-[#4f8fbf]/60"
                     >
                       <Copy className="h-3.5 w-3.5" />
                       {t("Duplicate")}
@@ -570,7 +570,7 @@ export function InspectorPanel({
                               blockIdx: stage.blocks.length,
                             });
                           }}
-                          className="flex items-center justify-center gap-1 rounded border border-zinc-700 bg-zinc-900 py-1.5 font-mono text-[13px] text-zinc-200 hover:border-[#bd8f3a]/60 hover:text-[#dfb86c]"
+                          className="flex items-center justify-center gap-1 rounded border border-zinc-700 bg-zinc-900 py-1.5 font-mono text-[13px] text-zinc-200 hover:border-[#4f8fbf]/60 hover:text-[#a8cbe6]"
                         >
                           <Plus className="h-3 w-3" />
                           {mType}
@@ -632,7 +632,7 @@ export function InspectorPanel({
                       onClick={() => updateBlock(stageIdx, blockIdx, { ...block, norm_position: pos })}
                       className={`rounded-md border py-1 text-xs font-medium transition ${
                         block.norm_position === pos
-                          ? "border-[#bd8f3a]/60 bg-[#bd8f3a]/15 text-[#e9d1a0]"
+                          ? "border-[#4f8fbf]/60 bg-[#4f8fbf]/15 text-[#d3e4f2]"
                           : "border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-zinc-200"
                       }`}
                     >
@@ -650,7 +650,7 @@ export function InspectorPanel({
                 {/* Mixer Section */}
                 <div className="space-y-2.5 border-t border-zinc-800/70 pt-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-[14px] font-semibold text-[#d2a148]">
+                    <span className="text-[14px] font-semibold text-[#6fa8d1]">
                       {t("Sequence Mixer")}
                     </span>
                   </div>
@@ -675,7 +675,7 @@ export function InspectorPanel({
                         }}
                         className={`rounded border py-1 font-mono text-[14px] transition ${
                           mixer.type === id
-                            ? "border-[#d2a148]/70 bg-[#bd8f3a]/15 text-[#e9d1a0]"
+                            ? "border-[#6fa8d1]/70 bg-[#4f8fbf]/15 text-[#d3e4f2]"
                             : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
                         }`}
                       >
@@ -740,7 +740,7 @@ export function InspectorPanel({
                                 },
                               });
                             }}
-                            className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
+                            className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#4f8fbf]"
                           />
                         </label>
                       </div>
@@ -824,7 +824,7 @@ export function InspectorPanel({
                                 },
                               });
                             }}
-                            className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
+                            className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#4f8fbf]"
                           />
                         </label>
                         <NumberInput
@@ -956,7 +956,7 @@ export function InspectorPanel({
                             ffn: { ...ffn, activation: e.target.value as ActivationType },
                           })
                         }
-                        className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
+                        className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-[#4f8fbf]"
                       >
                         <option value="swiglu">SwiGLU</option>
                         <option value="geglu">GeGLU</option>

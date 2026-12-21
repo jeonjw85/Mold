@@ -76,7 +76,7 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
       <aside className="flex w-84 shrink-0 flex-col border-r border-zinc-800 bg-[#151814]">
         <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
           <span className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
-            <BarChart3 className="h-4 w-4 text-[#d2a148]" />
+            <BarChart3 className="h-4 w-4 text-[#6fa8d1]" />
             {t("Evaluation & Regression")}
           </span>
           <button
@@ -102,7 +102,7 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
                 onClick={() => setMode(m.id)}
                 className={`rounded border py-1.5 text-xs font-medium transition ${
                   mode === m.id
-                    ? "border-[#d2a148]/70 bg-[#bd8f3a]/15 text-[#e9d1a0]"
+                    ? "border-[#6fa8d1]/70 bg-[#4f8fbf]/15 text-[#d3e4f2]"
                     : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
                 }`}
               >
@@ -167,7 +167,7 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
             type="button"
             disabled={!candidateCkpt || (mode === "compare" && !baseCkpt) || running}
             onClick={handleRun}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#bd8f3a] py-2 text-xs font-semibold text-zinc-950 transition hover:bg-[#d2a148] disabled:opacity-40"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#4f8fbf] py-2 text-xs font-semibold text-zinc-950 transition hover:bg-[#6fa8d1] disabled:opacity-40"
           >
             {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
             {mode === "compare" ? t("Run Regression Diff") : t("Run Evaluation Suite")}
@@ -201,7 +201,7 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
                     label: t("Perplexity"),
                     value: singleReport.perplexity.toFixed(2),
                     sub: `loss=${singleReport.cross_entropy_loss.toFixed(4)}`,
-                    cls: "text-[#dfb86c]",
+                    cls: "text-[#a8cbe6]",
                   },
                   {
                     label: t("Bits-Per-Byte"),

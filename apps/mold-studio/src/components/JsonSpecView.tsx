@@ -62,7 +62,7 @@ export function JsonSpecView({ spec, onApply }: JsonSpecViewProps) {
             type="button"
             disabled={validating}
             onClick={handleApply}
-            className="flex items-center gap-1 rounded-md bg-[#bd8f3a] px-3 py-1 text-xs font-semibold text-zinc-950 hover:bg-[#d2a148] disabled:opacity-50"
+            className="flex items-center gap-1 rounded-md bg-[#4f8fbf] px-3 py-1 text-xs font-semibold text-zinc-950 hover:bg-[#6fa8d1] disabled:opacity-50"
           >
             {validating ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

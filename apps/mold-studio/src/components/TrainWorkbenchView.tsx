@@ -74,8 +74,8 @@ function LossChart({ metrics }: { metrics: TrainStepEvent[] }) {
           {t("Training & Validation Loss")}
         </span>
         <div className="flex items-center gap-3 font-mono text-[13px]">
-          <span className="flex items-center gap-1 text-[#dfb86c]">
-            <span className="h-2 w-2 rounded-full bg-[#d2a148]" />
+          <span className="flex items-center gap-1 text-[#a8cbe6]">
+            <span className="h-2 w-2 rounded-full bg-[#6fa8d1]" />
             {t("train_loss")}
           </span>
           <span className="flex items-center gap-1 text-amber-300">
@@ -107,13 +107,13 @@ function LossChart({ metrics }: { metrics: TrainStepEvent[] }) {
         })}
 
         {metrics.length > 1 ? (
-          <path d={trainPath} fill="none" stroke="#d2a148" strokeWidth="2" />
+          <path d={trainPath} fill="none" stroke="#6fa8d1" strokeWidth="2" />
         ) : (
           <circle
             cx={toX(metrics[0].step)}
             cy={toY(metrics[0].train_loss)}
             r="3.5"
-            fill="#d2a148"
+            fill="#6fa8d1"
           />
         )}
         {valPoints.length > 1 && (
@@ -333,7 +333,7 @@ export function TrainWorkbenchView({
       {/* Left: Run Configuration */}
       <aside className="flex w-88 shrink-0 flex-col border-r border-zinc-800 bg-[#151814]">
         <div className="flex items-center gap-2 border-b border-zinc-800 px-4 py-3 text-xs font-semibold text-zinc-200">
-          <Activity className="h-4 w-4 text-[#d2a148]" />
+          <Activity className="h-4 w-4 text-[#6fa8d1]" />
           {t("From-Scratch Pretrain Config")}
         </div>
 
@@ -344,7 +344,7 @@ export function TrainWorkbenchView({
               type="text"
               value={runName}
               onChange={(e) => setRunName(e.target.value)}
-              className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
+              className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#4f8fbf]"
             />
           </label>
 
@@ -365,16 +365,16 @@ export function TrainWorkbenchView({
           </label>
 
           {/* Smoke scale vs Exact spec */}
-          <div className="rounded-lg border border-[#bd8f3a]/30 bg-[#bd8f3a]/5 p-2.5">
+          <div className="rounded-lg border border-[#4f8fbf]/30 bg-[#4f8fbf]/5 p-2.5">
             <label className="flex cursor-pointer items-start gap-2">
               <input
                 type="checkbox"
                 checked={smokeScale}
                 onChange={(e) => setSmokeScale(e.target.checked)}
-                className="mt-0.5 h-3.5 w-3.5 accent-[#d2a148]"
+                className="mt-0.5 h-3.5 w-3.5 accent-[#6fa8d1]"
               />
               <div>
-                <div className="text-xs font-medium text-[#e9d1a0]">
+                <div className="text-xs font-medium text-[#d3e4f2]">
                   {t("Local Smoke-Test Scale (2L · d=128)")}
                 </div>
                 <div className="mt-0.5 text-[13px] leading-snug text-zinc-400">
@@ -395,7 +395,7 @@ export function TrainWorkbenchView({
                 onClick={() => setBackend("pytorch_local")}
                 className={`rounded-md border py-1.5 font-mono text-[14px] transition ${
                   backend === "pytorch_local"
-                    ? "border-[#d2a148]/70 bg-[#bd8f3a]/15 text-[#e9d1a0]"
+                    ? "border-[#6fa8d1]/70 bg-[#4f8fbf]/15 text-[#d3e4f2]"
                     : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
                 }`}
               >
@@ -525,7 +525,7 @@ export function TrainWorkbenchView({
               type="checkbox"
               checked={exportGguf}
               onChange={(e) => setExportGguf(e.target.checked)}
-              className="h-3.5 w-3.5 accent-[#d2a148]"
+              className="h-3.5 w-3.5 accent-[#6fa8d1]"
             />
           </label>
 
@@ -538,7 +538,7 @@ export function TrainWorkbenchView({
               value={corpusText}
               onChange={(e) => setCorpusText(e.target.value)}
               placeholder={t("Optional custom training text…")}
-              className="w-full resize-none rounded-md border border-zinc-800 bg-zinc-950 p-2 font-mono text-xs text-zinc-200 outline-none focus:border-[#bd8f3a]"
+              className="w-full resize-none rounded-md border border-zinc-800 bg-zinc-950 p-2 font-mono text-xs text-zinc-200 outline-none focus:border-[#4f8fbf]"
             />
           </label>
 
@@ -556,7 +556,7 @@ export function TrainWorkbenchView({
               type="button"
               disabled={starting}
               onClick={handleStart}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#bd8f3a] py-2 text-xs font-semibold text-zinc-950 transition hover:bg-[#d2a148] disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#4f8fbf] py-2 text-xs font-semibold text-zinc-950 transition hover:bg-[#6fa8d1] disabled:opacity-50"
             >
               {starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
               {t("Start From-Scratch Build")}
@@ -578,7 +578,7 @@ export function TrainWorkbenchView({
           <div className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                {isRunning && <Loader2 className="h-4 w-4 animate-spin text-[#d2a148]" />}
+                {isRunning && <Loader2 className="h-4 w-4 animate-spin text-[#6fa8d1]" />}
                 {status?.state === "completed" && (
                   <CheckCircle2 className="h-4 w-4 text-emerald-400" />
                 )}
@@ -615,7 +615,7 @@ export function TrainWorkbenchView({
                   <div
                     style={{ width: `${Math.min(100, pct)}%` }}
                     className={`h-full transition-all duration-300 ${
-                      status.state === "completed" ? "bg-emerald-400" : "bg-[#d2a148]"
+                      status.state === "completed" ? "bg-emerald-400" : "bg-[#6fa8d1]"
                     }`}
                   />
                 </div>
@@ -680,7 +680,7 @@ export function TrainWorkbenchView({
                     className="flex items-center justify-between rounded-md border border-zinc-800 bg-zinc-950/60 px-3 py-1.5"
                   >
                     <span className="truncate text-zinc-200">
-                      <span className="mr-2 rounded bg-[#bd8f3a]/15 px-1.5 py-0.5 text-[13px] text-[#dfb86c]">
+                      <span className="mr-2 rounded bg-[#4f8fbf]/15 px-1.5 py-0.5 text-[13px] text-[#a8cbe6]">
                         {exp.format}
                       </span>
                       {exp.output_path}
@@ -706,7 +706,7 @@ export function TrainWorkbenchView({
                     key={s.step}
                     className="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5 font-mono text-xs"
                   >
-                    <div className="mb-1 text-[13px] text-[#d2a148]">
+                    <div className="mb-1 text-[13px] text-[#6fa8d1]">
                       step {s.step} · loss={s.train_loss.toFixed(4)}
                     </div>
                     <div className="whitespace-pre-wrap text-zinc-200">{s.sample_text}</div>

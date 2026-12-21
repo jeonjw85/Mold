@@ -47,7 +47,7 @@ function highlightPythonLine(line: string) {
         }
         if (/^[A-Z][A-Za-z0-9_]*$/.test(tok)) {
           return (
-            <span key={i} className="text-[#dfb86c]">
+            <span key={i} className="text-[#a8cbe6]">
               {tok}
             </span>
           );
@@ -142,14 +142,14 @@ export function CodeView({
               onClick={() => setFileTab(id)}
               className={`rounded-md px-2.5 py-1 font-mono text-xs transition ${
                 fileTab === id
-                  ? "bg-zinc-800 text-[#dfb86c]"
+                  ? "bg-zinc-800 text-[#a8cbe6]"
                   : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
               }`}
             >
               {label}
             </button>
           ))}
-          {loading && <Loader2 className="ml-2 h-3.5 w-3.5 animate-spin text-[#d2a148]" />}
+          {loading && <Loader2 className="ml-2 h-3.5 w-3.5 animate-spin text-[#6fa8d1]" />}
         </div>
 
         <div className="flex items-center gap-2">

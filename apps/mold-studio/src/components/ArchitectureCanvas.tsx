@@ -42,12 +42,12 @@ function EmbeddingNode({ data }: NodeProps<Node<EmbeddingNodeData>>) {
       onClick={() => onSelect({ kind: "embedding" })}
       className={`w-[380px] cursor-pointer rounded-lg border bg-[#1a1d19] p-3.5 shadow-sm transition ${
         active
-          ? "border-[#d2a148] ring-1 ring-[#d2a148]/30"
+          ? "border-[#6fa8d1] ring-1 ring-[#6fa8d1]/30"
           : "border-zinc-700/80 hover:border-zinc-500"
       }`}
     >
       <div className="flex items-center justify-between">
-        <span className="text-[13px] font-semibold text-[#d2a148]">
+        <span className="text-[13px] font-semibold text-[#6fa8d1]">
           {t("Input Embedding")}
         </span>
         <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[13px] text-zinc-300 tabular-nums">
@@ -61,7 +61,7 @@ function EmbeddingNode({ data }: NodeProps<Node<EmbeddingNodeData>>) {
         </span>
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5 text-[13px]">
-        <span className="rounded border border-[#bd8f3a]/30 bg-[#bd8f3a]/10 px-1.5 py-0.5 font-mono text-[#dfb86c]">
+        <span className="rounded border border-[#4f8fbf]/30 bg-[#4f8fbf]/10 px-1.5 py-0.5 font-mono text-[#a8cbe6]">
           pos: {spec.pos_encoding.type}
           {spec.pos_encoding.type === "rope" ? ` θ=${fmtNum(spec.pos_encoding.rope_theta, 0)}` : ""}
         </span>
@@ -78,7 +78,7 @@ function EmbeddingNode({ data }: NodeProps<Node<EmbeddingNodeData>>) {
         type="source"
         position={Position.Bottom}
         id="out"
-        className="!h-2.5 !w-2.5 !border-2 !border-[#d2a148] !bg-[#10120f]"
+        className="!h-2.5 !w-2.5 !border-2 !border-[#6fa8d1] !bg-[#10120f]"
       />
       <Handle
         type="source"
@@ -104,7 +104,7 @@ function mixerBadge(block: BlockSpec, dModel: number) {
       ]
         .filter(Boolean)
         .join(" · "),
-      cls: "border-[#bd8f3a]/35 bg-[#bd8f3a]/10 text-[#dfb86c]",
+      cls: "border-[#4f8fbf]/35 bg-[#4f8fbf]/10 text-[#a8cbe6]",
     };
   }
   if (m.type === "mla") {
@@ -155,7 +155,7 @@ function StageNode({ data }: NodeProps<Node<StageNodeData>>) {
     <div
       className={`w-[400px] rounded-lg border bg-[#181b17] shadow-sm transition ${
         stageSelected
-          ? "border-[#d2a148] ring-1 ring-[#d2a148]/25"
+          ? "border-[#6fa8d1] ring-1 ring-[#6fa8d1]/25"
           : "border-zinc-700/80 hover:border-zinc-600"
       }`}
     >
@@ -171,9 +171,9 @@ function StageNode({ data }: NodeProps<Node<StageNodeData>>) {
         className="flex cursor-pointer items-center justify-between border-b border-zinc-800 px-3.5 py-2.5"
       >
         <div className="flex items-center gap-2">
-          <Repeat className="h-3.5 w-3.5 text-[#d2a148]" />
+          <Repeat className="h-3.5 w-3.5 text-[#6fa8d1]" />
           <span className="text-xs font-semibold text-zinc-100">{stage.name}</span>
-          <span className="rounded bg-[#bd8f3a]/15 px-1.5 py-0.5 font-mono text-[13px] font-semibold text-[#dfb86c] tabular-nums">
+          <span className="rounded bg-[#4f8fbf]/15 px-1.5 py-0.5 font-mono text-[13px] font-semibold text-[#a8cbe6] tabular-nums">
             ×{stage.repeat}
           </span>
         </div>
@@ -201,7 +201,7 @@ function StageNode({ data }: NodeProps<Node<StageNodeData>>) {
               }}
               className={`cursor-pointer rounded border p-2.5 transition ${
                 isBlockSelected
-                  ? "border-[#d2a148] bg-zinc-800/80 ring-1 ring-[#d2a148]/30"
+                  ? "border-[#6fa8d1] bg-zinc-800/80 ring-1 ring-[#6fa8d1]/30"
                   : "border-zinc-800 bg-[#1d201c] hover:border-zinc-600"
               }`}
             >
@@ -235,7 +235,7 @@ function StageNode({ data }: NodeProps<Node<StageNodeData>>) {
             e.stopPropagation();
             onAddBlock(stageIdx);
           }}
-          className="flex w-full items-center justify-center gap-1 rounded-md border border-dashed border-zinc-700 py-1.5 text-[14px] text-zinc-400 transition hover:border-[#bd8f3a]/60 hover:bg-[#bd8f3a]/5 hover:text-[#dfb86c]"
+          className="flex w-full items-center justify-center gap-1 rounded-md border border-dashed border-zinc-700 py-1.5 text-[14px] text-zinc-400 transition hover:border-[#4f8fbf]/60 hover:bg-[#4f8fbf]/5 hover:text-[#a8cbe6]"
         >
           <Plus className="h-3 w-3" />
           {t("Add Block to Cycle")}
@@ -245,7 +245,7 @@ function StageNode({ data }: NodeProps<Node<StageNodeData>>) {
       <Handle
         type="source"
         position={Position.Bottom}
-        className="!h-2.5 !w-2.5 !border-2 !border-[#d2a148] !bg-[#10120f]"
+        className="!h-2.5 !w-2.5 !border-2 !border-[#6fa8d1] !bg-[#10120f]"
       />
     </div>
   );
@@ -270,7 +270,7 @@ function TerminalNode({ data }: NodeProps<Node<TerminalNodeData>>) {
       onClick={() => onSelect(target)}
       className={`w-[380px] cursor-pointer rounded-lg border bg-[#1a1d19] px-3.5 py-3 shadow-sm transition ${
         active
-          ? "border-[#d2a148] ring-1 ring-[#d2a148]/30"
+          ? "border-[#6fa8d1] ring-1 ring-[#6fa8d1]/30"
           : "border-zinc-700/80 hover:border-zinc-500"
       }`}
     >
@@ -302,7 +302,7 @@ function TerminalNode({ data }: NodeProps<Node<TerminalNodeData>>) {
           type="source"
           position={Position.Bottom}
           id="out"
-          className="!h-2.5 !w-2.5 !border-2 !border-[#d2a148] !bg-[#10120f]"
+          className="!h-2.5 !w-2.5 !border-2 !border-[#6fa8d1] !bg-[#10120f]"
         />
       )}
     </div>
@@ -453,11 +453,11 @@ export function ArchitectureCanvas({
         zIndex: 20,
         animated: true,
         label: t("tied weights"),
-        labelStyle: { fill: "#dfb86c", fontSize: 10, fontFamily: "monospace" },
+        labelStyle: { fill: "#a8cbe6", fontSize: 10, fontFamily: "monospace" },
         labelBgStyle: { fill: "#1a1d19", fillOpacity: 0.96 },
         labelBgPadding: [7, 3],
         labelBgBorderRadius: 2,
-        style: { stroke: "#bd8f3a", strokeWidth: 1.25, strokeDasharray: "4 4" },
+        style: { stroke: "#4f8fbf", strokeWidth: 1.25, strokeDasharray: "4 4" },
       });
     }
 
@@ -485,7 +485,7 @@ export function ArchitectureCanvas({
           <button
             type="button"
             onClick={onAddStage}
-            className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-[#1a1d19]/95 px-2.5 py-1.5 text-xs font-medium text-zinc-200 shadow-sm backdrop-blur transition hover:border-[#bd8f3a]/60 hover:text-[#dfb86c]"
+            className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-[#1a1d19]/95 px-2.5 py-1.5 text-xs font-medium text-zinc-200 shadow-sm backdrop-blur transition hover:border-[#4f8fbf]/60 hover:text-[#a8cbe6]"
           >
             <Plus className="h-3.5 w-3.5" />
             {t("Add Stage")}
