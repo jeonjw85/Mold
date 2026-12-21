@@ -746,6 +746,13 @@ def export_cmd(
     fmt: Annotated[
         Literal["safetensors", "gguf_f16", "gguf_f32", "gguf_q8_0"], typer.Option("--format", "-f")
     ] = "gguf_f16",
+    chat_template: Annotated[
+        str | None,
+        typer.Option(
+            "--chat-template",
+            help="Jinja2 chat template string, .jinja file path, or 'default' for llama.cpp chat",
+        ),
+    ] = None,
 ) -> None:
     """Export a trained checkpoint to a Safetensors bundle or GGUF v3 binary."""
     from mold_runtime import export_gguf, export_safetensors_bundle
@@ -755,7 +762,7 @@ def export_cmd(
     else:
         dtype: Literal["f16", "f32", "q8_0"] = fmt.removeprefix("gguf_")  # type: ignore[assignment]
         target_file = out if out.suffix == ".gguf" else out / f"model-{dtype}.gguf"
-        art = export_gguf(checkpoint_dir, target_file, dtype=dtype)
+        art = export_gguf(checkpoint_dir, target_file, dtype=dtype, chat_template=chat_template)
     console.print(
         f"[bold green]Exported [{art.format}][/bold green]: {art.output_path} "
         f"({_fmt_bytes(art.size_bytes)}, {art.tensor_count} tensors)"
@@ -796,6 +803,17 @@ def posttrain_cmd(
     checkpoint_dir: Annotated[Path, typer.Argument(help="Base Mold checkpoint directory")],
     method: Annotated[Literal["sft", "dpo", "grpo"], typer.Option("--method", "-m")] = "sft",
     out: Annotated[Path, typer.Option("--out", "-o")] = Path("./posttrained"),
+    data: Annotated[
+        Path | None,
+        typer.Option("--data", "-d", help="Optional JSONL dataset matching the posttrain method"),
+    ] = None,
+    chat_template: Annotated[
+        str | None,
+        typer.Option(
+            "--chat-template",
+            help="Jinja2 chat template ('default', file path, or raw Jinja) saved into checkpoint",
+        ),
+    ] = None,
     steps: Annotated[int, typer.Option("--steps", "-s")] = 20,
     lr: Annotated[float, typer.Option("--lr")] = 3e-4,
     lora_rank: Annotated[int, typer.Option("--lora-rank", help="0 disables LoRA (full FT)")] = 8,
@@ -805,17 +823,51 @@ def posttrain_cmd(
     device: Annotated[Literal["auto", "cuda", "mps", "cpu"], typer.Option("--device")] = "auto",
 ) -> None:
     """Run LoRA or full post-training (SFT, DPO, or GRPO/RLVR) on a Mold checkpoint."""
-    from mold_runtime import LoraConfig, run_dpo, run_grpo, run_sft
+    from mold_runtime import (
+        DpoExample,
+        GrpoPrompt,
+        LoraConfig,
+        SftExample,
+        run_dpo,
+        run_grpo,
+        run_sft,
+    )
+
+    def _load_jsonl_items(path: Path, model_cls: type) -> list:
+        if not path.is_file():
+            raise FileNotFoundError(f"Post-training dataset file not found: {path}")
+        items = []
+        for idx, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            stripped = line.strip()
+            if not stripped:
+                continue
+            try:
+                items.append(model_cls.model_validate_json(stripped))
+            except Exception as exc:
+                raise ValueError(f"Invalid JSONL record at {path}:{idx}: {exc}") from exc
+        if not items:
+            raise ValueError(f"Post-training dataset file is empty: {path}")
+        return items
 
     lora_cfg = LoraConfig(rank=lora_rank, alpha=lora_alpha) if lora_rank > 0 else None
     if method == "sft":
+        sft_examples = _load_jsonl_items(data, SftExample) if data is not None else None
         res = run_sft(
-            checkpoint_dir, out, max_steps=steps, lr=lr, lora=lora_cfg, device_pref=device
+            checkpoint_dir,
+            out,
+            examples=sft_examples,
+            max_steps=steps,
+            lr=lr,
+            lora=lora_cfg,
+            device_pref=device,
+            chat_template=chat_template,
         )
     elif method == "dpo":
+        dpo_examples = _load_jsonl_items(data, DpoExample) if data is not None else None
         res = run_dpo(
             checkpoint_dir,
             out,
+            examples=dpo_examples,
             beta=beta,
             max_steps=steps,
             lr=lr,
@@ -823,9 +875,11 @@ def posttrain_cmd(
             device_pref=device,
         )
     else:
+        grpo_prompts = _load_jsonl_items(data, GrpoPrompt) if data is not None else None
         res = run_grpo(
             checkpoint_dir,
             out,
+            prompts=grpo_prompts,
             group_size=group_size,
             max_steps=steps,
             lr=lr,

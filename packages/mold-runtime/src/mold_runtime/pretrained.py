@@ -273,7 +273,12 @@ def import_hf_checkpoint(
 
         downloaded = snapshot_download(
             repo_id=str(source_dir_or_repo),
-            allow_patterns=["config.json", "tokenizer.json", "*.safetensors"],
+            allow_patterns=[
+                "config.json",
+                "tokenizer.json",
+                "tokenizer_config.json",
+                "*.safetensors",
+            ],
         )
         src_path = Path(downloaded)
 
@@ -344,6 +349,9 @@ def import_hf_checkpoint(
             "tokenizer.json not found in HF source; convert or add a fast tokenizer.json "
             "before running Playground, Eval, or Post-training."
         )
+    tok_cfg_src = src_path / "tokenizer_config.json"
+    if tok_cfg_src.is_file():
+        shutil.copy2(tok_cfg_src, out / "tokenizer_config.json")
 
     total_params = sum(p.numel() for p in model.parameters())
     state = {

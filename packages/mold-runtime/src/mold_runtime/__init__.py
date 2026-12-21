@@ -36,6 +36,7 @@ from mold_runtime.eval_suite import (
     evaluate_checkpoint,
 )
 from mold_runtime.export import (
+    DEFAULT_MOLD_CHAT_TEMPLATE,
     ExportArtifact,
     export_gguf,
     export_safetensors_bundle,
@@ -110,6 +111,7 @@ __all__ = [
     "CollectResult",
     "CuratorConfig",
     "CuratorReport",
+    "DEFAULT_MOLD_CHAT_TEMPLATE",
     "DpoExample",
     "EvalReport",
     "ExportArtifact",

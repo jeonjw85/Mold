@@ -29,8 +29,18 @@ GGUF_ALIGNMENT = 32
 GGUF_TYPE_UINT32 = 4
 GGUF_TYPE_INT32 = 5
 GGUF_TYPE_FLOAT32 = 6
+GGUF_TYPE_BOOL = 7
 GGUF_TYPE_STRING = 8
 GGUF_TYPE_ARRAY = 9
+
+DEFAULT_MOLD_CHAT_TEMPLATE = (
+    "{% for message in messages %}"
+    "{% if message['role'] == 'system' %}System: {{ message['content'] }}\n"
+    "{% elif message['role'] == 'user' %}User: {{ message['content'] }}\n"
+    "{% elif message['role'] == 'assistant' %}Assistant: {{ message['content'] }}<|eos|>\n"
+    "{% endif %}{% endfor %}"
+    "{% if add_generation_prompt %}Assistant:{% endif %}"
+)
 
 GGML_TYPE_F32 = 0
 GGML_TYPE_F16 = 1
@@ -67,7 +77,13 @@ def export_safetensors_bundle(
     dst = Path(output_dir)
     dst.mkdir(parents=True, exist_ok=True)
 
-    for fname in ("model.safetensors", "config.json", "model.py", "tokenizer.json"):
+    for fname in (
+        "model.safetensors",
+        "config.json",
+        "model.py",
+        "tokenizer.json",
+        "chat_template.jinja",
+    ):
         src_file = src / fname
         if src_file.is_file():
             shutil.copy2(src_file, dst / fname)
@@ -104,6 +120,10 @@ def _pack_kv_u32(key: str, val: int) -> bytes:
 
 def _pack_kv_f32(key: str, val: float) -> bytes:
     return _pack_gguf_string(key) + struct.pack("<If", GGUF_TYPE_FLOAT32, val)
+
+
+def _pack_kv_bool(key: str, val: bool) -> bytes:
+    return _pack_gguf_string(key) + struct.pack("<IB", GGUF_TYPE_BOOL, 1 if val else 0)
 
 
 def _pack_kv_str_array(key: str, items: list[str]) -> bytes:
@@ -259,6 +279,7 @@ def _extract_tokenizer_gguf_kv(tok_path: Path) -> list[bytes]:
         if merges:
             entries.append(_pack_kv_str_array("tokenizer.ggml.merges", merges))
 
+        eos_tid: int | None = None
         for key, candidates in (
             ("tokenizer.ggml.bos_token_id", ("<|bos|>", "<s>", "<|begin_of_text|>")),
             (
@@ -271,16 +292,66 @@ def _extract_tokenizer_gguf_kv(tok_path: Path) -> list[bytes]:
                 tid = tok.token_to_id(sym)
                 if tid is not None:
                     entries.append(_pack_kv_u32(key, int(tid)))
+                    if key == "tokenizer.ggml.eos_token_id":
+                        eos_tid = int(tid)
                     break
+
+        # Emit EOT token ID so llama.cpp marks end-of-turn cleanly in chat sessions
+        eot_tid: int | None = None
+        for sym in ("<|eot_id|>", "<|im_end|>", "<|eot|>"):
+            tid = tok.token_to_id(sym)
+            if tid is not None:
+                eot_tid = int(tid)
+                break
+        if eot_tid is None and eos_tid is not None:
+            eot_tid = eos_tid
+        if eot_tid is not None:
+            entries.append(_pack_kv_u32("tokenizer.ggml.eot_token_id", eot_tid))
+
+        # Match Mold's Byte-Level BPE training/inference convention (no implicit BOS/EOS prefix)
+        entries.append(_pack_kv_bool("tokenizer.ggml.add_bos_token", False))
+        entries.append(_pack_kv_bool("tokenizer.ggml.add_eos_token", False))
         return entries
     except Exception:  # noqa: BLE001
         return []
+
+
+def _resolve_chat_template(checkpoint_dir: Path, override: str | None) -> str | None:
+    """Resolve Jinja2 chat template from explicit override, checkpoint file, or HF config."""
+    if override is not None:
+        stripped = override.strip()
+        if not stripped:
+            return None
+        if stripped.lower() == "default":
+            return DEFAULT_MOLD_CHAT_TEMPLATE
+        maybe_path = Path(stripped)
+        if maybe_path.is_file():
+            return maybe_path.read_text(encoding="utf-8")
+        return override
+
+    jinja_file = checkpoint_dir / "chat_template.jinja"
+    if jinja_file.is_file():
+        content = jinja_file.read_text(encoding="utf-8").strip()
+        if content:
+            return content
+
+    tok_cfg = checkpoint_dir / "tokenizer_config.json"
+    if tok_cfg.is_file():
+        try:
+            data = json.loads(tok_cfg.read_text(encoding="utf-8"))
+            tmpl = data.get("chat_template")
+            if isinstance(tmpl, str) and tmpl.strip():
+                return tmpl
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+            pass
+    return None
 
 
 def export_gguf(
     checkpoint_dir: str | Path,
     output_path: str | Path,
     dtype: Literal["f16", "f32", "q8_0"] = "f16",
+    chat_template: str | None = None,
 ) -> ExportArtifact:
     """Write a spec-compliant GGUF v3 binary file directly from a Mold checkpoint."""
     src = Path(checkpoint_dir)
@@ -372,6 +443,9 @@ def export_gguf(
         ]
 
     kv_entries.extend(_extract_tokenizer_gguf_kv(src / "tokenizer.json"))
+    resolved_template = _resolve_chat_template(src, chat_template)
+    if resolved_template is not None:
+        kv_entries.append(_pack_kv_str("tokenizer.chat_template", resolved_template))
 
     header = bytearray()
     header.extend(GGUF_MAGIC)
@@ -450,6 +524,10 @@ def inspect_gguf_header(path: str | Path) -> dict[str, Any]:
             (val,) = struct.unpack_from("<f", raw, pos)
             pos += 4
             return val
+        if vtype == GGUF_TYPE_BOOL:
+            (val,) = struct.unpack_from("<B", raw, pos)
+            pos += 1
+            return bool(val)
         if vtype == GGUF_TYPE_ARRAY:
             elem_type, count = struct.unpack_from("<IQ", raw, pos)
             pos += 12

@@ -23,6 +23,7 @@ from safetensors.torch import load_model, save_model
 from tokenizers import Tokenizer
 
 from mold_core.ir import ArchitectureSpec
+from mold_runtime.export import DEFAULT_MOLD_CHAT_TEMPLATE
 from mold_runtime.lora import LoraConfig, LoraSummary, inject_lora, merge_lora, save_lora_adapter
 from mold_runtime.tokenizer import EOS_TOKEN, load_tokenizer
 from mold_runtime.train import (
@@ -130,6 +131,8 @@ def _save_posttrained_checkpoint(
     method: str,
     step: int,
     final_loss: float,
+    src_ckpt_dir: Path | None = None,
+    chat_template: str | None = None,
 ) -> tuple[Path, Path | None]:
     out_dir.mkdir(parents=True, exist_ok=True)
     adapter_dir: Path | None = None
@@ -143,6 +146,27 @@ def _save_posttrained_checkpoint(
     spec.save_json(ckpt_dir / "config.json")
     (ckpt_dir / "model.py").write_text(model_py, encoding="utf-8")
     (ckpt_dir / "tokenizer.json").write_bytes(tok_path.read_bytes())
+
+    # Persist chat template so GGUF export automatically embeds `tokenizer.chat_template`
+    resolved_tmpl: str | None = None
+    if chat_template is not None and chat_template.strip():
+        stripped = chat_template.strip()
+        if stripped.lower() == "default":
+            resolved_tmpl = DEFAULT_MOLD_CHAT_TEMPLATE
+        elif Path(stripped).is_file():
+            resolved_tmpl = Path(stripped).read_text(encoding="utf-8")
+        else:
+            resolved_tmpl = chat_template
+    elif src_ckpt_dir is not None and (src_ckpt_dir / "chat_template.jinja").is_file():
+        resolved_tmpl = (src_ckpt_dir / "chat_template.jinja").read_text(encoding="utf-8")
+
+    if resolved_tmpl is not None:
+        (ckpt_dir / "chat_template.jinja").write_text(resolved_tmpl, encoding="utf-8")
+    if src_ckpt_dir is not None and (src_ckpt_dir / "tokenizer_config.json").is_file():
+        (ckpt_dir / "tokenizer_config.json").write_bytes(
+            (src_ckpt_dir / "tokenizer_config.json").read_bytes()
+        )
+
     state = {
         "step": step,
         "tokens_seen": 0,
@@ -191,6 +215,7 @@ def run_sft(
     lora: LoraConfig | None = None,
     device_pref: Literal["auto", "cuda", "mps", "cpu"] = "auto",
     stop_event: threading.Event | None = None,
+    chat_template: str | None = None,
 ) -> PostTrainResult:
     """Run prompt-masked Supervised Fine-Tuning (SFT) with optional LoRA."""
     t0 = time.perf_counter()
@@ -258,6 +283,8 @@ def run_sft(
             "sft",
             len(metrics),
             final_loss,
+            src_ckpt_dir=ckpt_path,
+            chat_template=chat_template,
         )
     finally:
         del optimizer, model
@@ -370,6 +397,7 @@ def run_dpo(
             "dpo",
             len(metrics),
             final_loss,
+            src_ckpt_dir=ckpt_path,
         )
     finally:
         del optimizer, ref_model, model
@@ -538,6 +566,7 @@ def run_grpo(
             "grpo",
             len(metrics),
             final_loss,
+            src_ckpt_dir=ckpt_path,
         )
     finally:
         del optimizer, ref_model, model

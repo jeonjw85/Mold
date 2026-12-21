@@ -214,7 +214,7 @@ def test_sft_dpo_grpo_and_posttrain_api(tmp_path: Path) -> None:
     )
     base_ckpt = base_build.training.checkpoint_dir
 
-    # 1. LoRA SFT (loss should drop)
+    # 1. LoRA SFT with default chat template (loss should drop & persist template)
     sft_res = run_sft(
         base_ckpt,
         tmp_path / "sft",
@@ -222,12 +222,14 @@ def test_sft_dpo_grpo_and_posttrain_api(tmp_path: Path) -> None:
         lr=3e-3,
         lora=LoraConfig(rank=4, alpha=8.0),
         device_pref="cpu",
+        chat_template="default",
     )
     assert sft_res.final_loss < sft_res.initial_loss
     assert sft_res.adapter_dir is not None
     assert (Path(sft_res.adapter_dir) / "adapter.safetensors").is_file()
+    assert (Path(sft_res.checkpoint_dir) / "chat_template.jinja").is_file()
 
-    # 2. LoRA DPO (preference reward margin increases and loss drops)
+    # 2. LoRA DPO (preference reward margin increases, loss drops, chat_template preserved)
     dpo_res = run_dpo(
         sft_res.checkpoint_dir,
         tmp_path / "dpo",
@@ -238,6 +240,18 @@ def test_sft_dpo_grpo_and_posttrain_api(tmp_path: Path) -> None:
     )
     assert dpo_res.final_loss < dpo_res.initial_loss
     assert dpo_res.final_aux_metric > 0.0
+    assert (Path(dpo_res.checkpoint_dir) / "chat_template.jinja").is_file()
+
+    # Verify GGUF export automatically embeds tokenizer.chat_template + EOT + add_bos_token
+    from mold_runtime import DEFAULT_MOLD_CHAT_TEMPLATE, export_gguf, inspect_gguf_header
+
+    chat_gguf = export_gguf(dpo_res.checkpoint_dir, tmp_path / "chat-q8.gguf", dtype="q8_0")
+    hdr = inspect_gguf_header(chat_gguf.output_path)
+    meta = hdr["metadata"]
+    assert meta["tokenizer.chat_template"] == DEFAULT_MOLD_CHAT_TEMPLATE
+    assert meta["tokenizer.ggml.eot_token_id"] == meta["tokenizer.ggml.eos_token_id"]
+    assert meta["tokenizer.ggml.add_bos_token"] is False
+    assert meta["tokenizer.ggml.add_eos_token"] is False
 
     # 3. LoRA GRPO (RLVR group rollout + KL penalty)
     grpo_res = run_grpo(
