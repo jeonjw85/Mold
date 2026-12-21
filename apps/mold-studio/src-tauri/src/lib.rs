@@ -1,5 +1,6 @@
 use std::env;
-use std::net::TcpStream;
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -7,16 +8,43 @@ use std::time::Duration;
 
 use tauri::{Manager, RunEvent};
 
+const BACKEND_ADDR: &str = "127.0.0.1:8420";
+
 struct BackendState {
     child: Mutex<Option<Child>>,
 }
 
-fn port_is_open(addr: &str) -> bool {
-    TcpStream::connect_timeout(
-        &addr.parse().expect("valid socket address"),
-        Duration::from_millis(200),
-    )
-    .is_ok()
+fn mold_health_ok(addr: &str) -> bool {
+    let Ok(sock_addr) = addr.parse::<SocketAddr>() else {
+        return false;
+    };
+    let Ok(mut stream) = TcpStream::connect_timeout(&sock_addr, Duration::from_millis(250)) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(300)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(300)));
+    let req = format!(
+        "GET /api/health HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+        addr
+    );
+    if stream.write_all(req.as_bytes()).is_err() {
+        return false;
+    }
+    let mut buf = [0u8; 512];
+    match stream.read(&mut buf) {
+        Ok(n) if n > 0 => {
+            let text = String::from_utf8_lossy(&buf[..n]);
+            text.contains("200") && text.contains("torch_available")
+        }
+        _ => false,
+    }
+}
+
+fn port_in_use(addr: &str) -> bool {
+    let Ok(sock_addr) = addr.parse::<SocketAddr>() else {
+        return false;
+    };
+    TcpStream::connect_timeout(&sock_addr, Duration::from_millis(150)).is_ok()
 }
 
 fn candidate_binaries(name: &str) -> Vec<PathBuf> {
@@ -40,14 +68,21 @@ fn try_spawn(bin: &PathBuf, args: &[&str]) -> Option<Child> {
 }
 
 fn spawn_mold_backend() -> Option<Child> {
-    if port_is_open("127.0.0.1:8420") {
+    if mold_health_ok(BACKEND_ADDR) {
+        return None;
+    }
+    if port_in_use(BACKEND_ADDR) {
+        eprintln!(
+            "[mold-desktop] Port {} is occupied by a non-Mold service; cannot start backend.",
+            BACKEND_ADDR
+        );
         return None;
     }
 
     let mold_args = ["studio", "--no-open", "--host", "127.0.0.1", "--port", "8420"];
     let uv_args = ["run", "mold", "studio", "--no-open", "--host", "127.0.0.1", "--port", "8420"];
 
-    let child = candidate_binaries("mold")
+    let mut child = candidate_binaries("mold")
         .iter()
         .find_map(|bin| try_spawn(bin, &mold_args))
         .or_else(|| {
@@ -56,13 +91,27 @@ fn spawn_mold_backend() -> Option<Child> {
                 .find_map(|bin| try_spawn(bin, &uv_args))
         });
 
-    if child.is_some() {
-        for _ in 0..25 {
-            if port_is_open("127.0.0.1:8420") {
+    if let Some(ref mut proc) = child {
+        let mut ready = false;
+        for _ in 0..40 {
+            if mold_health_ok(BACKEND_ADDR) {
+                ready = true;
                 break;
+            }
+            if let Ok(Some(status)) = proc.try_wait() {
+                eprintln!("[mold-desktop] Mold backend exited early ({}).", status);
+                return None;
             }
             std::thread::sleep(Duration::from_millis(150));
         }
+        if !ready {
+            eprintln!(
+                "[mold-desktop] Timed out waiting for Mold backend on {}.",
+                BACKEND_ADDR
+            );
+        }
+    } else {
+        eprintln!("[mold-desktop] Could not locate `mold` or `uv` executable to start backend.");
     }
     child
 }
