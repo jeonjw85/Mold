@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+
+# Node / Studio UI (M2+)
+node_modules/
+apps/mold-studio/dist/
+
+# Mold runtime artifacts
+runs/
+checkpoints/
+exports/
+*.safetensors
+*.gguf
+*.bin
+*.sqlite
+*.db
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mold-cli"
+version = "0.1.0"
+description = "CLI for Mold LLM architecture analysis, codegen, and builds"
+requires-python = ">=3.11"
+dependencies = [
+    "mold-core",
+    "typer>=0.15",
+    "rich>=13.9",
+]
+
+[project.scripts]
+mold = "mold_cli.main:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mold_cli"]
+
+[tool.uv.sources]
+mold-core = { workspace = true }
