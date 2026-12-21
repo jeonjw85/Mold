@@ -38,21 +38,21 @@ function highlightPythonLine(line: string) {
         }
         if (PY_KEYWORDS.has(tok)) {
           return (
-            <span key={i} className="text-violet-300">
+            <span key={i} className="text-[#b8c7b9]">
               {tok}
             </span>
           );
         }
         if (/^[A-Z][A-Za-z0-9_]*$/.test(tok)) {
           return (
-            <span key={i} className="text-cyan-300">
+            <span key={i} className="text-[#dfb86c]">
               {tok}
             </span>
           );
         }
         return <span key={i}>{tok}</span>;
       })}
-      {commentPart && <span className="text-slate-500">{commentPart}</span>}
+      {commentPart && <span className="text-zinc-500">{commentPart}</span>}
     </>
   );
 }
@@ -115,9 +115,9 @@ export function CodeView({
   };
 
   return (
-    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-[#0b0e14]">
+    <div className="flex h-full min-w-0 flex-col overflow-hidden bg-[#10120f]">
       {/* Toolbar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#10141e] px-3 py-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-800 bg-[#181b17] px-3 py-2">
         <div className="flex items-center gap-1.5">
           {(
             [
@@ -132,14 +132,14 @@ export function CodeView({
               onClick={() => setFileTab(id)}
               className={`rounded-md px-2.5 py-1 font-mono text-xs transition ${
                 fileTab === id
-                  ? "bg-slate-800 text-cyan-300"
-                  : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
+                  ? "bg-zinc-800 text-[#dfb86c]"
+                  : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
               }`}
             >
               {label}
             </button>
           ))}
-          {loading && <Loader2 className="ml-2 h-3.5 w-3.5 animate-spin text-cyan-400" />}
+          {loading && <Loader2 className="ml-2 h-3.5 w-3.5 animate-spin text-[#d2a148]" />}
         </div>
 
         <div className="flex items-center gap-2">
@@ -148,7 +148,7 @@ export function CodeView({
               type="button"
               disabled={!codegen?.valid || verifyingMeta}
               onClick={onVerifyMeta}
-              className="flex items-center gap-1.5 rounded-md border border-violet-500/40 bg-violet-500/15 px-2.5 py-1 text-xs font-medium text-violet-200 transition hover:bg-violet-500/25 disabled:opacity-40"
+              className="flex items-center gap-1.5 rounded-md border border-[#7d9180]/40 bg-[#7d9180]/15 px-2.5 py-1 text-xs font-medium text-[#c9d6c9] transition hover:bg-[#7d9180]/25 disabled:opacity-40"
             >
               {verifyingMeta ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -162,7 +162,7 @@ export function CodeView({
             type="button"
             disabled={!content}
             onClick={handleCopy}
-            className="flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40"
+            className="flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs text-zinc-200 hover:border-zinc-600 disabled:opacity-40"
           >
             {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
             {copied ? "Copied" : "Copy"}
@@ -171,7 +171,7 @@ export function CodeView({
             type="button"
             disabled={!content}
             onClick={handleDownload}
-            className="flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40"
+            className="flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs text-zinc-200 hover:border-zinc-600 disabled:opacity-40"
           >
             <Download className="h-3.5 w-3.5" />
             Download
@@ -205,7 +205,7 @@ export function CodeView({
             )}
           </div>
           {metaResult.elapsed_ms !== null && (
-            <span className="text-[11px] opacity-80">{metaResult.elapsed_ms} ms</span>
+            <span className="text-[14px] opacity-80">{metaResult.elapsed_ms} ms</span>
           )}
         </div>
       )}
@@ -214,7 +214,7 @@ export function CodeView({
       {codegen && !codegen.valid ? (
         <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
           <XCircle className="h-10 w-10 text-rose-400" />
-          <div className="mt-3 text-sm font-semibold text-slate-100">
+          <div className="mt-3 text-sm font-semibold text-zinc-100">
             Codegen Blocked by Architecture Errors
           </div>
           <div className="mt-2 max-w-md space-y-1.5 text-left font-mono text-xs text-rose-300">
@@ -229,10 +229,10 @@ export function CodeView({
         </div>
       ) : (
         <div className="flex-1 overflow-auto p-4">
-          <pre className="font-mono text-xs leading-5 text-slate-200">
+          <pre className="font-mono text-xs leading-5 text-zinc-200">
             {content.split("\n").map((line, idx) => (
-              <div key={idx} className="flex hover:bg-slate-800/40">
-                <span className="mr-4 w-10 shrink-0 select-none text-right text-slate-600 tabular-nums">
+              <div key={idx} className="flex hover:bg-zinc-800/40">
+                <span className="mr-4 w-10 shrink-0 select-none text-right text-zinc-600 tabular-nums">
                   {idx + 1}
                 </span>
                 <span className="whitespace-pre">

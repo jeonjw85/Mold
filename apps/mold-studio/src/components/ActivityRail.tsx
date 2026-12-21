@@ -62,12 +62,12 @@ export function ActivityRail({ activeTab, onTabChange }: ActivityRailProps) {
   return (
     <nav
       aria-label="Workspace Navigation"
-      className="flex h-full w-16 shrink-0 flex-col items-center gap-3 overflow-y-auto border-r border-slate-800/90 bg-[#0b0e14] py-2.5"
+      className="flex h-full w-16 shrink-0 flex-col items-center gap-3 overflow-y-auto border-r border-zinc-800/90 bg-[#10120f] py-2.5"
     >
       {GROUPS.map((group, gIdx) => (
         <div key={group.title} className="flex w-full flex-col items-center gap-1 px-1">
-          {gIdx > 0 && <div className="mb-1 h-px w-8 bg-slate-800/90" />}
-          <span className="text-[8px] font-semibold uppercase tracking-widest text-slate-600">
+          {gIdx > 0 && <div className="mb-1 h-px w-8 bg-zinc-800/90" />}
+          <span className="text-[10px] font-semibold text-zinc-600">
             {group.title}
           </span>
           {group.items.map(({ id, label, icon: Icon }) => {
@@ -80,15 +80,15 @@ export function ActivityRail({ activeTab, onTabChange }: ActivityRailProps) {
                 title={label}
                 className={`relative flex w-full flex-col items-center gap-0.5 rounded-lg py-1.5 transition ${
                   active
-                    ? "bg-slate-800/90 text-cyan-300"
-                    : "text-slate-500 hover:bg-slate-900 hover:text-slate-200"
+                    ? "bg-zinc-800/90 text-[#dfb86c]"
+                    : "text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200"
                 }`}
               >
                 {active && (
-                  <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-r bg-cyan-400" />
+                  <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-r bg-[#d2a148]" />
                 )}
                 <Icon className="h-4 w-4" />
-                <span className="text-[9px] font-medium leading-none">{label}</span>
+                <span className="text-[11px] font-medium leading-none">{label}</span>
               </button>
             );
           })}

@@ -39,9 +39,9 @@ export function JsonSpecView({ spec, onApply }: JsonSpecViewProps) {
   };
 
   return (
-    <div className="flex h-full flex-col bg-[#0b0e14]">
-      <div className="flex items-center justify-between border-b border-slate-800 bg-[#10141e] px-4 py-2">
-        <span className="font-mono text-xs text-slate-300">
+    <div className="flex h-full flex-col bg-[#10120f]">
+      <div className="flex items-center justify-between border-b border-zinc-800 bg-[#181b17] px-4 py-2">
+        <span className="font-mono text-xs text-zinc-300">
           arch.json (2-way synced ArchitectureSpec IR)
         </span>
         <div className="flex items-center gap-2">
@@ -51,7 +51,7 @@ export function JsonSpecView({ spec, onApply }: JsonSpecViewProps) {
               setText(JSON.stringify(spec, null, 2));
               setParseError(null);
             }}
-            className="flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-300 hover:text-slate-100"
+            className="flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs text-zinc-300 hover:text-zinc-100"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Reset
@@ -60,7 +60,7 @@ export function JsonSpecView({ spec, onApply }: JsonSpecViewProps) {
             type="button"
             disabled={validating}
             onClick={handleApply}
-            className="flex items-center gap-1 rounded-md bg-cyan-500 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+            className="flex items-center gap-1 rounded-md bg-[#bd8f3a] px-3 py-1 text-xs font-semibold text-zinc-950 hover:bg-[#d2a148] disabled:opacity-50"
           >
             {validating ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -83,7 +83,7 @@ export function JsonSpecView({ spec, onApply }: JsonSpecViewProps) {
         value={text}
         onChange={(e) => setText(e.target.value)}
         spellCheck={false}
-        className="flex-1 resize-none bg-[#0b0e14] p-4 font-mono text-xs leading-5 text-slate-200 outline-none"
+        className="flex-1 resize-none bg-[#10120f] p-4 font-mono text-xs leading-5 text-zinc-200 outline-none"
       />
     </div>
   );

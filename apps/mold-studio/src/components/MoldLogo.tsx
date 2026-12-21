@@ -22,22 +22,22 @@ export function MoldLogo({ className = "h-7 w-7" }: MoldLogoProps) {
         width="26.5"
         height="26.5"
         rx="6"
-        fill="#161b24"
-        stroke="#2d3646"
+        fill="#1d201c"
+        stroke="#3a4036"
         strokeWidth="1.25"
       />
       {/* Left die half */}
       <path
         d="M6.25 21.25V6.75H10.25L13.35 12.1V16.15L9.75 10.35V21.25H6.25Z"
-        fill="#f1f5f9"
+        fill="#f1f0e8"
       />
       {/* Right die half */}
       <path
         d="M21.75 21.25V6.75H17.75L14.65 12.1V16.15L18.25 10.35V21.25H21.75Z"
-        fill="#f1f5f9"
+        fill="#f1f0e8"
       />
       {/* Cast core block between the two die jaws */}
-      <rect x="11.6" y="18" width="4.8" height="3.25" rx="0.5" fill="#94a3b8" />
+      <rect x="11.6" y="18" width="4.8" height="3.25" rx="0.5" fill="#a3a99e" />
     </svg>
   );
 }

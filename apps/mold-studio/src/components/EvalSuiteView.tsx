@@ -69,18 +69,18 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-1 overflow-hidden bg-[#0b0e14]">
+    <div className="flex h-full min-h-0 flex-1 overflow-hidden bg-[#10120f]">
       {/* Left: Eval Selector */}
-      <aside className="flex w-84 shrink-0 flex-col border-r border-slate-800 bg-[#0f131c]">
-        <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-          <span className="flex items-center gap-2 text-xs font-semibold text-slate-200">
-            <BarChart3 className="h-4 w-4 text-cyan-400" />
+      <aside className="flex w-84 shrink-0 flex-col border-r border-zinc-800 bg-[#151814]">
+        <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
+          <span className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
+            <BarChart3 className="h-4 w-4 text-[#d2a148]" />
             Evaluation & Regression
           </span>
           <button
             type="button"
             onClick={refresh}
-            className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
           >
             <RefreshCw className="h-3.5 w-3.5" />
           </button>
@@ -100,8 +100,8 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
                 onClick={() => setMode(m.id)}
                 className={`rounded border py-1.5 text-xs font-medium transition ${
                   mode === m.id
-                    ? "border-cyan-400/70 bg-cyan-500/15 text-cyan-200"
-                    : "border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200"
+                    ? "border-[#d2a148]/70 bg-[#bd8f3a]/15 text-[#e9d1a0]"
+                    : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
                 }`}
               >
                 {m.label}
@@ -111,11 +111,11 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
 
           {mode === "compare" && (
             <label className="block">
-              <span className="mb-1 block text-[11px] text-slate-400">Base Checkpoint</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">Base Checkpoint</span>
               <select
                 value={baseCkpt}
                 onChange={(e) => setBaseCkpt(e.target.value)}
-                className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100"
+                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100"
               >
                 {checkpoints.map((c) => (
                   <option key={c.path} value={c.path}>
@@ -127,13 +127,13 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
           )}
 
           <label className="block">
-            <span className="mb-1 block text-[11px] text-slate-400">
+            <span className="mb-1 block text-[14px] text-zinc-400">
               {mode === "compare" ? "Candidate Checkpoint" : "Checkpoint"}
             </span>
             <select
               value={candidateCkpt}
               onChange={(e) => setCandidateCkpt(e.target.value)}
-              className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100"
+              className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100"
             >
               {checkpoints.length === 0 ? (
                 <option value="">No checkpoints yet</option>
@@ -148,11 +148,11 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
           </label>
 
           <label className="block">
-            <span className="mb-1 block text-[11px] text-slate-400">Device</span>
+            <span className="mb-1 block text-[14px] text-zinc-400">Device</span>
             <select
               value={device}
               onChange={(e) => setDevice(e.target.value as "auto" | "cuda" | "mps" | "cpu")}
-              className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100"
+              className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100"
             >
               <option value="auto">Auto</option>
               <option value="mps">MPS</option>
@@ -165,7 +165,7 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
             type="button"
             disabled={!candidateCkpt || (mode === "compare" && !baseCkpt) || running}
             onClick={handleRun}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-cyan-500 py-2 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-40"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#bd8f3a] py-2 text-xs font-semibold text-zinc-950 transition hover:bg-[#d2a148] disabled:opacity-40"
           >
             {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
             {mode === "compare" ? "Run Regression Diff" : "Run Evaluation Suite"}
@@ -183,10 +183,10 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-6">
         <div className="mx-auto w-full max-w-4xl space-y-5">
           <div>
-            <h2 className="text-base font-semibold text-slate-100">
+            <h2 className="text-base font-semibold text-zinc-100">
               Perplexity, Bits-Per-Byte & Zero-Shot Log-Likelihood MCQ Suite
             </h2>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs text-zinc-400">
               Measures length-normalized log-likelihood accuracy across EN/KO benchmarks and checks
               for regressions between checkpoints.
             </p>
@@ -200,13 +200,13 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
                     label: "Perplexity",
                     value: singleReport.perplexity.toFixed(2),
                     sub: `loss=${singleReport.cross_entropy_loss.toFixed(4)}`,
-                    cls: "text-cyan-300",
+                    cls: "text-[#dfb86c]",
                   },
                   {
                     label: "Bits-Per-Byte",
                     value: `${singleReport.bits_per_byte.toFixed(3)}`,
                     sub: `${singleReport.eval_tokens} tok / ${singleReport.eval_bytes} B`,
-                    cls: "text-violet-300",
+                    cls: "text-[#b8c7b9]",
                   },
                   {
                     label: "MCQ Accuracy",
@@ -218,29 +218,29 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
                     label: "Runtime",
                     value: `${singleReport.elapsed_sec}s`,
                     sub: singleReport.device,
-                    cls: "text-slate-200",
+                    cls: "text-zinc-200",
                   },
                 ].map((k) => (
                   <div
                     key={k.label}
-                    className="rounded-xl border border-slate-800 bg-[#121722] p-3.5"
+                    className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-3.5"
                   >
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    <div className="text-[13px] font-semibold text-zinc-400">
                       {k.label}
                     </div>
                     <div className={`mt-1 font-mono text-xl font-semibold tabular-nums ${k.cls}`}>
                       {k.value}
                     </div>
-                    <div className="font-mono text-[10px] text-slate-500">{k.sub}</div>
+                    <div className="font-mono text-[13px] text-zinc-500">{k.sub}</div>
                   </div>
                 ))}
               </div>
 
-              <div className="rounded-xl border border-slate-800 bg-[#121722] p-4">
-                <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-300">
+              <div className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-4">
+                <div className="mb-3 text-xs font-semibold text-zinc-300">
                   MCQ Benchmark Breakdown
                 </div>
-                <div className="divide-y divide-slate-800/80 font-mono text-xs">
+                <div className="divide-y divide-zinc-800/80 font-mono text-xs">
                   {singleReport.mcq_results.map((item) => (
                     <div key={item.id} className="flex items-center justify-between py-2.5">
                       <div className="flex items-center gap-2">
@@ -249,13 +249,13 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
                         ) : (
                           <XCircle className="h-4 w-4 text-rose-400" />
                         )}
-                        <span className="text-slate-200">{item.id}</span>
+                        <span className="text-zinc-200">{item.id}</span>
                       </div>
-                      <div className="flex items-center gap-4 text-[11px]">
-                        <span className="text-slate-400">
+                      <div className="flex items-center gap-4 text-[14px]">
+                        <span className="text-zinc-400">
                           pred={item.predicted_idx} / gold={item.answer_idx}
                         </span>
-                        <span className="text-slate-500">
+                        <span className="text-zinc-500">
                           scores=[{item.choice_scores.map((s) => s.toFixed(2)).join(", ")}]
                         </span>
                       </div>
@@ -310,12 +310,12 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
                 ].map((c) => (
                   <div
                     key={c.label}
-                    className="rounded-xl border border-slate-800 bg-[#121722] p-4"
+                    className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-4"
                   >
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    <div className="text-[13px] font-semibold text-zinc-400">
                       {c.label}
                     </div>
-                    <div className="mt-1 font-mono text-base font-semibold text-slate-100 tabular-nums">
+                    <div className="mt-1 font-mono text-base font-semibold text-zinc-100 tabular-nums">
                       {c.vals}
                     </div>
                     <div
@@ -332,7 +332,7 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
           )}
 
           {!singleReport && !diffReport && (
-            <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-slate-800 bg-[#121722]/50 text-xs text-slate-500">
+            <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-zinc-800 bg-[#1a1d19]/50 text-xs text-zinc-500">
               Select a checkpoint on the left and run the Evaluation Suite or Regression Diff.
             </div>
           )}

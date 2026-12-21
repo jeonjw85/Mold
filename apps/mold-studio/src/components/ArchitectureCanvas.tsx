@@ -38,36 +38,36 @@ function EmbeddingNode({ data }: NodeProps<Node<EmbeddingNodeData>>) {
   return (
     <div
       onClick={() => onSelect({ kind: "embedding" })}
-      className={`w-[340px] cursor-pointer rounded-xl border bg-[#121722] p-3.5 shadow-lg transition ${
+      className={`w-[380px] cursor-pointer rounded-lg border bg-[#1a1d19] p-3.5 shadow-sm transition ${
         active
-          ? "border-cyan-400 ring-2 ring-cyan-500/25"
-          : "border-slate-700/80 hover:border-slate-500"
+          ? "border-[#d2a148] ring-1 ring-[#d2a148]/30"
+          : "border-zinc-700/80 hover:border-zinc-500"
       }`}
     >
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-cyan-400">
+        <span className="text-[13px] font-semibold text-[#d2a148]">
           Input Embedding
         </span>
-        <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300 tabular-nums">
+        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[13px] text-zinc-300 tabular-nums">
           {fmtNum(embParams)} params
         </span>
       </div>
       <div className="mt-1.5 flex items-baseline justify-between">
-        <span className="text-sm font-semibold text-slate-100">TokenEmbedding</span>
-        <span className="font-mono text-xs text-slate-400 tabular-nums">
+        <span className="text-sm font-semibold text-zinc-100">TokenEmbedding</span>
+        <span className="font-mono text-xs text-zinc-400 tabular-nums">
           {spec.vocab_size.toLocaleString()} × {spec.d_model}
         </span>
       </div>
-      <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
-        <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-cyan-300">
+      <div className="mt-2 flex flex-wrap gap-1.5 text-[13px]">
+        <span className="rounded border border-[#bd8f3a]/30 bg-[#bd8f3a]/10 px-1.5 py-0.5 font-mono text-[#dfb86c]">
           pos: {spec.pos_encoding.type}
           {spec.pos_encoding.type === "rope" ? ` θ=${fmtNum(spec.pos_encoding.rope_theta, 0)}` : ""}
         </span>
-        <span className="rounded border border-slate-700 bg-slate-800/80 px-1.5 py-0.5 font-mono text-slate-300">
+        <span className="rounded border border-zinc-700 bg-zinc-800/80 px-1.5 py-0.5 font-mono text-zinc-300">
           L={spec.max_seq_len.toLocaleString()}
         </span>
         {spec.tie_word_embeddings && (
-          <span className="rounded border border-violet-500/40 bg-violet-500/10 px-1.5 py-0.5 font-mono text-violet-300">
+          <span className="rounded border border-[#7d9180]/40 bg-[#7d9180]/10 px-1.5 py-0.5 font-mono text-[#b8c7b9]">
             weight-tied
           </span>
         )}
@@ -76,13 +76,13 @@ function EmbeddingNode({ data }: NodeProps<Node<EmbeddingNodeData>>) {
         type="source"
         position={Position.Bottom}
         id="out"
-        className="!h-2.5 !w-2.5 !border-2 !border-cyan-400 !bg-[#0b0e14]"
+        className="!h-2.5 !w-2.5 !border-2 !border-[#d2a148] !bg-[#10120f]"
       />
       <Handle
         type="source"
         position={Position.Right}
         id="tie"
-        className="!h-2 !w-2 !border !border-violet-400 !bg-violet-500"
+        className="!h-2 !w-2 !border !border-[#9aae9c] !bg-[#7d9180]"
       />
     </div>
   );
@@ -102,14 +102,14 @@ function mixerBadge(block: BlockSpec, dModel: number) {
       ]
         .filter(Boolean)
         .join(" · "),
-      cls: "border-cyan-500/35 bg-cyan-500/10 text-cyan-300",
+      cls: "border-[#bd8f3a]/35 bg-[#bd8f3a]/10 text-[#dfb86c]",
     };
   }
   if (m.type === "mla") {
     return {
       label: `MLA ${m.n_heads}H · c_KV=${m.kv_lora_rank}`,
       extra: `nope=${m.qk_nope_head_dim} + rope=${m.qk_rope_head_dim}`,
-      cls: "border-violet-500/40 bg-violet-500/15 text-violet-200",
+      cls: "border-[#7d9180]/40 bg-[#7d9180]/15 text-[#c9d6c9]",
     };
   }
   return {
@@ -124,7 +124,7 @@ function ffnBadge(block: BlockSpec) {
   if (f.type === "dense") {
     return {
       label: `${f.activation.toUpperCase()} (${f.intermediate_size})`,
-      cls: "border-slate-600/70 bg-slate-800/80 text-slate-200",
+      cls: "border-zinc-600/70 bg-zinc-800/80 text-zinc-200",
     };
   }
   const shared = f.num_shared_experts > 0 ? ` +${f.num_shared_experts}S` : "";
@@ -150,31 +150,31 @@ function StageNode({ data }: NodeProps<Node<StageNodeData>>) {
 
   return (
     <div
-      className={`w-[360px] rounded-xl border bg-[#101520] shadow-xl transition ${
+      className={`w-[400px] rounded-lg border bg-[#181b17] shadow-sm transition ${
         stageSelected
-          ? "border-cyan-400 ring-2 ring-cyan-500/20"
-          : "border-slate-700/80 hover:border-slate-600"
+          ? "border-[#d2a148] ring-1 ring-[#d2a148]/25"
+          : "border-zinc-700/80 hover:border-zinc-600"
       }`}
     >
       <Handle
         type="target"
         position={Position.Top}
-        className="!h-2.5 !w-2.5 !border-2 !border-slate-400 !bg-[#0b0e14]"
+        className="!h-2.5 !w-2.5 !border-2 !border-zinc-400 !bg-[#10120f]"
       />
 
       {/* Stage Header */}
       <div
         onClick={() => onSelect({ kind: "stage", stageIdx })}
-        className="flex cursor-pointer items-center justify-between border-b border-slate-800 px-3.5 py-2.5"
+        className="flex cursor-pointer items-center justify-between border-b border-zinc-800 px-3.5 py-2.5"
       >
         <div className="flex items-center gap-2">
-          <Repeat className="h-3.5 w-3.5 text-cyan-400" />
-          <span className="text-xs font-semibold text-slate-100">{stage.name}</span>
-          <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-300 tabular-nums">
+          <Repeat className="h-3.5 w-3.5 text-[#d2a148]" />
+          <span className="text-xs font-semibold text-zinc-100">{stage.name}</span>
+          <span className="rounded bg-[#bd8f3a]/15 px-1.5 py-0.5 font-mono text-[13px] font-semibold text-[#dfb86c] tabular-nums">
             ×{stage.repeat}
           </span>
         </div>
-        <span className="font-mono text-[10px] text-slate-400 tabular-nums">
+        <span className="font-mono text-[13px] text-zinc-400 tabular-nums">
           {stage.repeat * stage.blocks.length} layers
         </span>
       </div>
@@ -196,29 +196,29 @@ function StageNode({ data }: NodeProps<Node<StageNodeData>>) {
                 e.stopPropagation();
                 onSelect({ kind: "block", stageIdx, blockIdx });
               }}
-              className={`cursor-pointer rounded-lg border p-2.5 transition ${
+              className={`cursor-pointer rounded border p-2.5 transition ${
                 isBlockSelected
-                  ? "border-cyan-400 bg-slate-800/90 ring-1 ring-cyan-400/40"
-                  : "border-slate-800 bg-[#151b28] hover:border-slate-600"
+                  ? "border-[#d2a148] bg-zinc-800/80 ring-1 ring-[#d2a148]/30"
+                  : "border-zinc-800 bg-[#1d201c] hover:border-zinc-600"
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="font-mono text-[11px] font-medium text-slate-200">
+                <span className="font-mono text-[14px] font-medium text-zinc-200">
                   {blockIdx + 1}. {block.name}
                 </span>
-                <span className="font-mono text-[10px] text-slate-400">
+                <span className="font-mono text-[13px] text-zinc-400">
                   {block.norm_position}-{block.norm.type === "rms_norm" ? "RMSNorm" : "LN"}
                 </span>
               </div>
 
               <div className="mt-2 flex flex-col gap-1.5">
                 <div
-                  className={`flex items-center justify-between rounded border px-2 py-1 font-mono text-[10px] ${m.cls}`}
+                  className={`flex items-center justify-between rounded border px-2 py-1 font-mono text-[13px] ${m.cls}`}
                 >
                   <span>{m.label}</span>
                   {m.extra && <span className="opacity-75">{m.extra}</span>}
                 </div>
-                <div className={`rounded border px-2 py-1 font-mono text-[10px] ${f.cls}`}>
+                <div className={`rounded border px-2 py-1 font-mono text-[13px] ${f.cls}`}>
                   {f.label}
                 </div>
               </div>
@@ -232,7 +232,7 @@ function StageNode({ data }: NodeProps<Node<StageNodeData>>) {
             e.stopPropagation();
             onAddBlock(stageIdx);
           }}
-          className="flex w-full items-center justify-center gap-1 rounded-md border border-dashed border-slate-700 py-1.5 text-[11px] text-slate-400 transition hover:border-cyan-500/60 hover:bg-cyan-500/5 hover:text-cyan-300"
+          className="flex w-full items-center justify-center gap-1 rounded-md border border-dashed border-zinc-700 py-1.5 text-[14px] text-zinc-400 transition hover:border-[#bd8f3a]/60 hover:bg-[#bd8f3a]/5 hover:text-[#dfb86c]"
         >
           <Plus className="h-3 w-3" />
           Add Block to Cycle
@@ -242,7 +242,7 @@ function StageNode({ data }: NodeProps<Node<StageNodeData>>) {
       <Handle
         type="source"
         position={Position.Bottom}
-        className="!h-2.5 !w-2.5 !border-2 !border-cyan-400 !bg-[#0b0e14]"
+        className="!h-2.5 !w-2.5 !border-2 !border-[#d2a148] !bg-[#10120f]"
       />
     </div>
   );
@@ -265,32 +265,32 @@ function TerminalNode({ data }: NodeProps<Node<TerminalNodeData>>) {
   return (
     <div
       onClick={() => onSelect(target)}
-      className={`w-[340px] cursor-pointer rounded-xl border bg-[#121722] px-3.5 py-3 shadow-lg transition ${
+      className={`w-[380px] cursor-pointer rounded-lg border bg-[#1a1d19] px-3.5 py-3 shadow-sm transition ${
         active
-          ? "border-cyan-400 ring-2 ring-cyan-500/25"
-          : "border-slate-700/80 hover:border-slate-500"
+          ? "border-[#d2a148] ring-1 ring-[#d2a148]/30"
+          : "border-zinc-700/80 hover:border-zinc-500"
       }`}
     >
       <Handle
         type="target"
         position={Position.Top}
         id="in"
-        className="!h-2.5 !w-2.5 !border-2 !border-slate-400 !bg-[#0b0e14]"
+        className="!h-2.5 !w-2.5 !border-2 !border-zinc-400 !bg-[#10120f]"
       />
       {showTieTarget && (
         <Handle
           type="target"
           position={Position.Right}
           id="tie"
-          className="!h-2 !w-2 !border !border-violet-400 !bg-violet-500"
+          className="!h-2 !w-2 !border !border-[#9aae9c] !bg-[#7d9180]"
         />
       )}
       <div className="flex items-center justify-between">
         <div>
-          <div className="text-xs font-semibold text-slate-100">{title}</div>
-          <div className="mt-0.5 font-mono text-[11px] text-slate-400">{subtitle}</div>
+          <div className="text-xs font-semibold text-zinc-100">{title}</div>
+          <div className="mt-0.5 font-mono text-[14px] text-zinc-400">{subtitle}</div>
         </div>
-        <span className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 font-mono text-[10px] text-slate-300">
+        <span className="rounded border border-zinc-700 bg-zinc-800 px-2 py-0.5 font-mono text-[13px] text-zinc-300">
           {badge}
         </span>
       </div>
@@ -299,7 +299,7 @@ function TerminalNode({ data }: NodeProps<Node<TerminalNodeData>>) {
           type="source"
           position={Position.Bottom}
           id="out"
-          className="!h-2.5 !w-2.5 !border-2 !border-cyan-400 !bg-[#0b0e14]"
+          className="!h-2.5 !w-2.5 !border-2 !border-[#d2a148] !bg-[#10120f]"
         />
       )}
     </div>
@@ -374,8 +374,10 @@ export function ArchitectureCanvas({
         source: prevId,
         target: id,
         sourceHandle: prevId === "embedding" ? "out" : undefined,
-        style: { stroke: "#38bdf8", strokeWidth: 2 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: "#38bdf8" },
+        type: "smoothstep",
+        pathOptions: { borderRadius: 4 },
+        style: { stroke: "#8fa692", strokeWidth: 1.75 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#8fa692" },
       });
       // Dynamic height estimation so stacked stages never overlap
       y += 105 + stage.blocks.length * 108 + 56;
@@ -401,8 +403,10 @@ export function ArchitectureCanvas({
       source: prevId,
       target: "final_norm",
       targetHandle: "in",
-      style: { stroke: "#38bdf8", strokeWidth: 2 },
-      markerEnd: { type: MarkerType.ArrowClosed, color: "#38bdf8" },
+      type: "smoothstep",
+      pathOptions: { borderRadius: 4 },
+      style: { stroke: "#8fa692", strokeWidth: 1.75 },
+      markerEnd: { type: MarkerType.ArrowClosed, color: "#8fa692" },
     });
     y += 105;
 
@@ -427,8 +431,10 @@ export function ArchitectureCanvas({
       sourceHandle: "out",
       target: "lm_head",
       targetHandle: "in",
-      style: { stroke: "#38bdf8", strokeWidth: 2 },
-      markerEnd: { type: MarkerType.ArrowClosed, color: "#38bdf8" },
+      type: "smoothstep",
+      pathOptions: { borderRadius: 4 },
+      style: { stroke: "#8fa692", strokeWidth: 1.75 },
+      markerEnd: { type: MarkerType.ArrowClosed, color: "#8fa692" },
     });
 
     if (spec.tie_word_embeddings) {
@@ -443,11 +449,11 @@ export function ArchitectureCanvas({
         zIndex: 20,
         animated: true,
         label: "tied weights",
-        labelStyle: { fill: "#c4b5fd", fontSize: 10, fontFamily: "monospace" },
-        labelBgStyle: { fill: "#1e1b4b", fillOpacity: 0.95 },
+        labelStyle: { fill: "#dfb86c", fontSize: 10, fontFamily: "monospace" },
+        labelBgStyle: { fill: "#1a1d19", fillOpacity: 0.96 },
         labelBgPadding: [7, 3],
-        labelBgBorderRadius: 4,
-        style: { stroke: "#a78bfa", strokeWidth: 1.5, strokeDasharray: "5 4" },
+        labelBgBorderRadius: 2,
+        style: { stroke: "#bd8f3a", strokeWidth: 1.25, strokeDasharray: "4 4" },
       });
     }
 
@@ -469,13 +475,13 @@ export function ArchitectureCanvas({
         proOptions={{ hideAttribution: true }}
       >
         <FitViewOnLayout layoutKey={layoutKey} />
-        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#1e2636" />
+        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#252a23" />
         <Controls position="bottom-left" showInteractive={false} />
         <Panel position="top-left" className="flex items-center gap-2">
           <button
             type="button"
             onClick={onAddStage}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#121722]/95 px-2.5 py-1.5 text-xs font-medium text-slate-200 shadow-lg backdrop-blur transition hover:border-cyan-500/60 hover:text-cyan-300"
+            className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-[#1a1d19]/95 px-2.5 py-1.5 text-xs font-medium text-zinc-200 shadow-sm backdrop-blur transition hover:border-[#bd8f3a]/60 hover:text-[#dfb86c]"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Stage
@@ -483,9 +489,9 @@ export function ArchitectureCanvas({
           <button
             type="button"
             onClick={() => onSelect({ kind: "global" })}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#121722]/90 px-2.5 py-1.5 text-xs text-slate-400 shadow backdrop-blur transition hover:border-slate-600 hover:text-slate-200"
+            className="flex items-center gap-1.5 rounded-md border border-zinc-800 bg-[#1a1d19]/90 px-2.5 py-1.5 text-xs text-zinc-400 shadow-sm backdrop-blur transition hover:border-zinc-600 hover:text-zinc-200"
           >
-            <Settings2 className="h-3.5 w-3.5 text-slate-400" />
+            <Settings2 className="h-3.5 w-3.5 text-zinc-400" />
             Global Config
           </button>
         </Panel>

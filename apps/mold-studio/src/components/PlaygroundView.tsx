@@ -98,19 +98,19 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
     result && result.tokens[selectedTokIdx] ? result.tokens[selectedTokIdx] : null;
 
   return (
-    <div className="flex h-full min-h-0 flex-1 overflow-hidden bg-[#0b0e14]">
+    <div className="flex h-full min-h-0 flex-1 overflow-hidden bg-[#10120f]">
       {/* Left: Checkpoint & Sampling Controls */}
-      <aside className="flex w-84 shrink-0 flex-col border-r border-slate-800 bg-[#0f131c]">
-        <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-          <span className="flex items-center gap-2 text-xs font-semibold text-slate-200">
-            <Terminal className="h-4 w-4 text-cyan-400" />
+      <aside className="flex w-84 shrink-0 flex-col border-r border-zinc-800 bg-[#151814]">
+        <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
+          <span className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
+            <Terminal className="h-4 w-4 text-[#d2a148]" />
             Checkpoint & Decoding
           </span>
           <button
             type="button"
             onClick={refreshCheckpoints}
             title="Refresh checkpoints"
-            className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
           >
             <RefreshCw className="h-3.5 w-3.5" />
           </button>
@@ -118,11 +118,11 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
           <label className="block">
-            <span className="mb-1 block text-[11px] text-slate-400">Trained Checkpoint</span>
+            <span className="mb-1 block text-[14px] text-zinc-400">Trained Checkpoint</span>
             <select
               value={selectedCkpt}
               onChange={(e) => setSelectedCkpt(e.target.value)}
-              className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100"
+              className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100"
             >
               {checkpoints.length === 0 ? (
                 <option value="">No checkpoints yet — run Train first</option>
@@ -137,9 +137,9 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
           </label>
 
           <label className="block">
-            <div className="mb-1 flex justify-between text-[11px] text-slate-400">
+            <div className="mb-1 flex justify-between text-[14px] text-zinc-400">
               <span>Temperature</span>
-              <span className="font-mono text-slate-200">{temperature.toFixed(2)}</span>
+              <span className="font-mono text-zinc-200">{temperature.toFixed(2)}</span>
             </div>
             <input
               type="range"
@@ -148,38 +148,38 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
               step={0.05}
               value={temperature}
               onChange={(e) => setTemperature(Number(e.target.value))}
-              className="w-full accent-cyan-400"
+              className="w-full accent-[#d2a148]"
             />
           </label>
 
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
-              <span className="mb-1 block text-[11px] text-slate-400">Max New Tokens</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">Max New Tokens</span>
               <input
                 type="number"
                 min={1}
                 max={256}
                 value={maxTokens}
                 onChange={(e) => setMaxTokens(Math.max(1, Number(e.target.value) || 32))}
-                className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100"
+                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100"
               />
             </label>
             <label className="block">
-              <span className="mb-1 block text-[11px] text-slate-400">Top-K</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">Top-K</span>
               <input
                 type="number"
                 min={0}
                 max={200}
                 value={topK}
                 onChange={(e) => setTopK(Math.max(0, Number(e.target.value) || 20))}
-                className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100"
+                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100"
               />
             </label>
           </div>
 
-          <div className="space-y-2 border-t border-slate-800 pt-3">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              <Package className="h-3.5 w-3.5 text-violet-400" />
+          <div className="space-y-2 border-t border-zinc-800 pt-3">
+            <div className="flex items-center gap-1.5 text-[14px] font-semibold text-zinc-400">
+              <Package className="h-3.5 w-3.5 text-[#9aae9c]" />
               Export Checkpoint
             </div>
             <div className="grid grid-cols-3 gap-1.5">
@@ -187,7 +187,7 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
                 type="button"
                 disabled={!selectedCkpt || exporting}
                 onClick={() => handleExport("safetensors")}
-                className="rounded-md border border-slate-700 bg-slate-900 py-1.5 font-mono text-[10px] text-slate-200 hover:border-cyan-500/60 disabled:opacity-40"
+                className="rounded-md border border-zinc-700 bg-zinc-900 py-1.5 font-mono text-[13px] text-zinc-200 hover:border-[#bd8f3a]/60 disabled:opacity-40"
               >
                 Safetensors
               </button>
@@ -195,7 +195,7 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
                 type="button"
                 disabled={!selectedCkpt || exporting}
                 onClick={() => handleExport("gguf_f16")}
-                className="rounded-md border border-slate-700 bg-slate-900 py-1.5 font-mono text-[10px] text-slate-200 hover:border-cyan-500/60 disabled:opacity-40"
+                className="rounded-md border border-zinc-700 bg-zinc-900 py-1.5 font-mono text-[13px] text-zinc-200 hover:border-[#bd8f3a]/60 disabled:opacity-40"
               >
                 GGUF F16
               </button>
@@ -203,15 +203,15 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
                 type="button"
                 disabled={!selectedCkpt || exporting}
                 onClick={() => handleExport("gguf_q8_0")}
-                className="rounded-md border border-slate-700 bg-slate-900 py-1.5 font-mono text-[10px] text-slate-200 hover:border-cyan-500/60 disabled:opacity-40"
+                className="rounded-md border border-zinc-700 bg-zinc-900 py-1.5 font-mono text-[13px] text-zinc-200 hover:border-[#bd8f3a]/60 disabled:opacity-40"
               >
                 GGUF Q8_0
               </button>
             </div>
             {lastExport && (
-              <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-2 font-mono text-[10px] text-emerald-200">
+              <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-2 font-mono text-[13px] text-emerald-200">
                 Exported {lastExport.format} ({fmtBytes(lastExport.size_bytes)})
-                <div className="mt-0.5 truncate text-slate-400">{lastExport.output_path}</div>
+                <div className="mt-0.5 truncate text-zinc-400">{lastExport.output_path}</div>
               </div>
             )}
           </div>
@@ -222,10 +222,10 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-6">
         <div className="mx-auto w-full max-w-4xl space-y-5">
           <div>
-            <h2 className="text-base font-semibold text-slate-100">
+            <h2 className="text-base font-semibold text-zinc-100">
               Interactive Generation & Logprob Debugger
             </h2>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs text-zinc-400">
               Click any generated token to inspect its probability, logprob, Shannon entropy (bits),
               and competing Top-5 candidates.
             </p>
@@ -240,13 +240,13 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
                 if (e.key === "Enter" && !generating) handleGenerate();
               }}
               placeholder="Enter prompt (e.g. Transformers , 생성형 언어 모델은)…"
-              className="flex-1 rounded-lg border border-slate-800 bg-[#121722] px-3.5 py-2 font-mono text-xs text-slate-100 outline-none focus:border-cyan-500"
+              className="flex-1 rounded-lg border border-zinc-800 bg-[#1a1d19] px-3.5 py-2 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
             />
             <button
               type="button"
               disabled={!selectedCkpt || generating}
               onClick={handleGenerate}
-              className="flex items-center gap-1.5 rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-40"
+              className="flex items-center gap-1.5 rounded-lg bg-[#bd8f3a] px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-[#d2a148] disabled:opacity-40"
             >
               {generating ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -264,17 +264,17 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
           )}
 
           {/* Heatmap Token Output */}
-          <div className="rounded-xl border border-slate-800 bg-[#121722] p-4">
+          <div className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-4">
             <div className="mb-3 flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+              <span className="text-xs font-semibold text-zinc-300">
                 Entropy-Colored Generation
               </span>
-              <div className="flex items-center gap-3 font-mono text-[10px]">
+              <div className="flex items-center gap-3 font-mono text-[13px]">
                 <span className="text-emerald-300">● Low H (&lt;1.2b)</span>
                 <span className="text-amber-300">● Mid H</span>
                 <span className="text-rose-300">● High H (&gt;2.8b)</span>
                 {result && (
-                  <span className="text-slate-400">
+                  <span className="text-zinc-400">
                     {result.tokens_per_sec} tok/s ({result.device})
                   </span>
                 )}
@@ -283,7 +283,7 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
 
             {result ? (
               <div className="flex flex-wrap items-center gap-1 font-mono text-xs leading-relaxed">
-                <span className="rounded bg-slate-800/80 px-1.5 py-0.5 text-slate-400 whitespace-pre">
+                <span className="rounded bg-zinc-800/80 px-1.5 py-0.5 text-zinc-400 whitespace-pre">
                   {result.prompt}
                 </span>
                 {result.tokens.map((tok, idx) => (
@@ -301,7 +301,7 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
                 ))}
               </div>
             ) : (
-              <div className="text-xs text-slate-500">
+              <div className="text-xs text-zinc-500">
                 Select a trained checkpoint and click Generate to inspect token probabilities.
               </div>
             )}
@@ -309,13 +309,13 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
 
           {/* Token Logprob / Top-5 Candidate Inspector */}
           {activeToken && (
-            <div className="rounded-xl border border-slate-800 bg-[#121722] p-4">
+            <div className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-4">
               <div className="mb-3 flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                  <span className="text-xs font-semibold text-zinc-300">
                     Step #{selectedTokIdx + 1} Token Distribution
                   </span>
-                  <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-xs text-cyan-300">
+                  <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-xs text-[#dfb86c]">
                     {JSON.stringify(activeToken.text)} (id={activeToken.token_id})
                   </span>
                 </div>
@@ -323,8 +323,8 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
                   <span className="text-emerald-300">
                     p={(activeToken.prob * 100).toFixed(1)}%
                   </span>
-                  <span className="text-slate-300">logp={activeToken.logprob.toFixed(3)}</span>
-                  <span className="text-violet-300">H={activeToken.entropy.toFixed(2)} bits</span>
+                  <span className="text-zinc-300">logp={activeToken.logprob.toFixed(3)}</span>
+                  <span className="text-[#b8c7b9]">H={activeToken.entropy.toFixed(2)} bits</span>
                 </div>
               </div>
 
@@ -336,21 +336,21 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
                     <div key={cand.token_id} className="flex items-center gap-3 font-mono text-xs">
                       <span
                         className={`w-28 truncate ${
-                          isChosen ? "font-semibold text-cyan-300" : "text-slate-300"
+                          isChosen ? "font-semibold text-[#dfb86c]" : "text-zinc-300"
                         }`}
                       >
                         {JSON.stringify(cand.text)}
                       </span>
-                      <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-900">
+                      <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-zinc-900">
                         <div
                           style={{ width: `${pct}%` }}
-                          className={`h-full ${isChosen ? "bg-cyan-400" : "bg-violet-500/70"}`}
+                          className={`h-full ${isChosen ? "bg-[#d2a148]" : "bg-[#7d9180]/70"}`}
                         />
                       </div>
-                      <span className="w-16 text-right text-slate-200 tabular-nums">
+                      <span className="w-16 text-right text-zinc-200 tabular-nums">
                         {pct.toFixed(1)}%
                       </span>
-                      <span className="w-16 text-right text-slate-500 tabular-nums">
+                      <span className="w-16 text-right text-zinc-500 tabular-nums">
                         {cand.logprob.toFixed(2)}
                       </span>
                     </div>

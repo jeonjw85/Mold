@@ -247,13 +247,13 @@ export function App() {
 
   if (bootError) {
     return (
-      <div className="flex h-full flex-col items-center justify-center bg-[#0b0e14] p-6 text-center">
+      <div className="flex h-full flex-col items-center justify-center bg-[#10120f] p-6 text-center">
         <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-6">
           <div className="text-sm font-semibold text-rose-300">
             Could not connect to Mold Server
           </div>
-          <div className="mt-2 font-mono text-xs text-slate-300">{bootError}</div>
-          <div className="mt-3 font-mono text-[11px] text-slate-400">
+          <div className="mt-2 font-mono text-xs text-zinc-300">{bootError}</div>
+          <div className="mt-3 font-mono text-[14px] text-zinc-400">
             Start the backend with: uv run mold studio
           </div>
           <button
@@ -270,14 +270,14 @@ export function App() {
 
   if (!spec) {
     return (
-      <div className="flex h-full items-center justify-center bg-[#0b0e14] font-mono text-xs text-slate-400">
+      <div className="flex h-full items-center justify-center bg-[#10120f] font-mono text-xs text-zinc-400">
         Initializing Mold Studio…
       </div>
     );
   }
 
   return (
-    <div className="flex h-full flex-col bg-[#0b0e14] text-slate-100">
+    <div className="flex h-full flex-col bg-[#10120f] text-zinc-100">
       <TopBar
         modelName={spec.name}
         onModelNameChange={(name) => handleSpecChange({ ...spec, name })}
@@ -306,7 +306,7 @@ export function App() {
           <button
             type="button"
             onClick={() => setActionError(null)}
-            className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-rose-300 hover:bg-rose-500/20"
+            className="shrink-0 rounded px-1.5 py-0.5 text-[14px] text-rose-300 hover:bg-rose-500/20"
           >
             Dismiss
           </button>

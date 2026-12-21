@@ -50,9 +50,9 @@ function NumberInput({
 
   return (
     <label className="block">
-      <div className="mb-1 flex items-center justify-between text-[11px] text-slate-400">
+      <div className="mb-1 flex items-center justify-between text-[14px] text-zinc-400">
         <span>{label}</span>
-        {hint && <span className="font-mono text-[10px] text-slate-500">{hint}</span>}
+        {hint && <span className="font-mono text-[13px] text-zinc-500">{hint}</span>}
       </div>
       <input
         type="number"
@@ -84,7 +84,7 @@ function NumberInput({
             setDraft(String(Number.isFinite(value) ? value : min));
           }
         }}
-        className="w-full rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-100 tabular-nums outline-none focus:border-cyan-500"
+        className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 tabular-nums outline-none focus:border-[#bd8f3a]"
       />
     </label>
   );
@@ -105,7 +105,7 @@ function NonEmptyTextInput({
   }, [value]);
   return (
     <label className="block flex-1">
-      <span className="mb-1 block text-[11px] text-slate-400">{label}</span>
+      <span className="mb-1 block text-[14px] text-zinc-400">{label}</span>
       <input
         type="text"
         value={draft}
@@ -117,7 +117,7 @@ function NonEmptyTextInput({
         onBlur={() => {
           if (!draft.trim()) setDraft(value);
         }}
-        className="w-full rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-100 outline-none focus:border-cyan-500"
+        className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
       />
     </label>
   );
@@ -133,13 +133,13 @@ function ToggleRow({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between rounded-md border border-slate-800/80 bg-slate-950/60 px-2.5 py-1.5">
-      <span className="text-xs text-slate-300">{label}</span>
+    <label className="flex cursor-pointer items-center justify-between border-b border-zinc-800/60 py-1.5">
+      <span className="text-xs text-zinc-300">{label}</span>
       <input
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="h-3.5 w-3.5 accent-cyan-400"
+        className="h-3.5 w-3.5 accent-[#d2a148]"
       />
     </label>
   );
@@ -155,13 +155,13 @@ function NormEditor({
   onChange: (next: NormConfig) => void;
 }) {
   return (
-    <div className="space-y-2 rounded-lg border border-slate-800/80 bg-slate-900/40 p-2.5">
-      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+    <div className="space-y-2 border-t border-zinc-800/70 pt-3">
+      <div className="text-[14px] font-semibold text-zinc-400">
         {title}
       </div>
       <div className="grid grid-cols-2 gap-2">
         <label className="block">
-          <span className="mb-1 block text-[11px] text-slate-400">Type</span>
+          <span className="mb-1 block text-[14px] text-zinc-400">Type</span>
           <select
             value={norm.type}
             onChange={(e) =>
@@ -171,7 +171,7 @@ function NormEditor({
                 bias: e.target.value === "rms_norm" ? false : norm.bias,
               })
             }
-            className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 outline-none focus:border-cyan-500"
+            className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
           >
             <option value="rms_norm">RMSNorm</option>
             <option value="layer_norm">LayerNorm</option>
@@ -275,13 +275,13 @@ export function InspectorPanel({
   };
 
   return (
-    <aside className="flex h-full w-72 shrink-0 flex-col border-r border-slate-800/90 bg-[#0f131c] xl:w-80">
-      <div className="flex items-center justify-between border-b border-slate-800 px-3.5 py-2.5">
-        <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
-          <Sliders className="h-3.5 w-3.5 text-cyan-400" />
+    <aside className="flex h-full w-80 shrink-0 flex-col border-r border-zinc-800/90 bg-[#151814] xl:w-[22rem]">
+      <div className="flex items-center justify-between border-b border-zinc-800 px-3.5 py-2.5">
+        <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
+          <Sliders className="h-3.5 w-3.5 text-[#d2a148]" />
           Inspector
         </div>
-        <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">
+        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[13px] text-[#dfb86c]">
           {selected.kind === "block"
             ? `stage[${selected.stageIdx}].block[${selected.blockIdx}]`
             : selected.kind === "stage"
@@ -298,7 +298,7 @@ export function InspectorPanel({
           selected.kind === "lm_head") && (
           <>
             <div className="space-y-2.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="text-[14px] font-semibold text-zinc-400">
                 Core Dimensions
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -336,7 +336,7 @@ export function InspectorPanel({
                         vocab_size: Math.ceil(spec.vocab_size / 64) * 64,
                       })
                     }
-                    className="flex h-[30px] items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-2 text-[10px] font-medium text-amber-200 hover:bg-amber-500/25"
+                    className="flex h-[30px] items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-2 text-[13px] font-medium text-amber-200 hover:bg-amber-500/25"
                     title="Pad vocab_size to multiple of 64 for Tensor Cores"
                   >
                     <Wand2 className="h-3 w-3" />
@@ -359,8 +359,8 @@ export function InspectorPanel({
               />
             </div>
 
-            <div className="space-y-2 rounded-lg border border-slate-800/80 bg-slate-900/40 p-2.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="space-y-2 border-t border-zinc-800/70 pt-3">
+              <div className="text-[14px] font-semibold text-zinc-400">
                 Positional Encoding
               </div>
               <select
@@ -374,7 +374,7 @@ export function InspectorPanel({
                     },
                   })
                 }
-                className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 outline-none focus:border-cyan-500"
+                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
               >
                 <option value="rope">RoPE (Rotary)</option>
                 <option value="alibi">ALiBi</option>
@@ -410,7 +410,7 @@ export function InspectorPanel({
                     />
                   </div>
                   <label className="block">
-                    <span className="mb-1 block text-[11px] text-slate-400">rope_style</span>
+                    <span className="mb-1 block text-[14px] text-zinc-400">rope_style</span>
                     <select
                       value={spec.pos_encoding.rope_style ?? "interleaved"}
                       onChange={(e) =>
@@ -422,7 +422,7 @@ export function InspectorPanel({
                           },
                         })
                       }
-                      className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100 outline-none focus:border-cyan-500"
+                      className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
                     >
                       <option value="interleaved">interleaved (Meta / GGML)</option>
                       <option value="neox">neox (HF Llama / Qwen / Mistral)</option>
@@ -438,8 +438,8 @@ export function InspectorPanel({
               onChange={(norm) => onChange({ ...spec, final_norm: norm })}
             />
 
-            <div className="space-y-2 rounded-lg border border-slate-800/80 bg-slate-900/40 p-2.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="space-y-2 border-t border-zinc-800/70 pt-3">
+              <div className="text-[14px] font-semibold text-zinc-400">
                 Initialization
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -451,7 +451,7 @@ export function InspectorPanel({
                   onChange={(v) => onChange({ ...spec, init: { ...spec.init, std: v } })}
                 />
                 <label className="block">
-                  <span className="mb-1 block text-[11px] text-slate-400">Residual Scale</span>
+                  <span className="mb-1 block text-[14px] text-zinc-400">Residual Scale</span>
                   <select
                     value={spec.init.residual_scaling}
                     onChange={(e) =>
@@ -463,7 +463,7 @@ export function InspectorPanel({
                         },
                       })
                     }
-                    className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 outline-none focus:border-cyan-500"
+                    className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
                   >
                     <option value="gpt2">GPT-2 (1/√2L)</option>
                     <option value="mup">μP</option>
@@ -520,7 +520,7 @@ export function InspectorPanel({
                         onChange({ ...spec, stages });
                         onSelect({ kind: "stage", stageIdx: idx + 1 });
                       }}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-slate-800/80 py-1.5 text-xs text-slate-200 hover:border-cyan-500/60"
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800/80 py-1.5 text-xs text-zinc-200 hover:border-[#bd8f3a]/60"
                     >
                       <Copy className="h-3.5 w-3.5" />
                       Duplicate
@@ -541,7 +541,7 @@ export function InspectorPanel({
                   </div>
 
                   <div className="space-y-1.5 pt-2">
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    <div className="text-[14px] font-semibold text-zinc-400">
                       Quick-Add Block
                     </div>
                     <div className="grid grid-cols-3 gap-1.5">
@@ -567,7 +567,7 @@ export function InspectorPanel({
                               blockIdx: stage.blocks.length,
                             });
                           }}
-                          className="flex items-center justify-center gap-1 rounded border border-slate-700 bg-slate-900 py-1.5 font-mono text-[10px] uppercase text-slate-200 hover:border-cyan-500/60 hover:text-cyan-300"
+                          className="flex items-center justify-center gap-1 rounded border border-zinc-700 bg-zinc-900 py-1.5 font-mono text-[13px] text-zinc-200 hover:border-[#bd8f3a]/60 hover:text-[#dfb86c]"
                         >
                           <Plus className="h-3 w-3" />
                           {mType}
@@ -629,8 +629,8 @@ export function InspectorPanel({
                       onClick={() => updateBlock(stageIdx, blockIdx, { ...block, norm_position: pos })}
                       className={`rounded-md border py-1 text-xs font-medium transition ${
                         block.norm_position === pos
-                          ? "border-cyan-500/60 bg-cyan-500/15 text-cyan-200"
-                          : "border-slate-800 bg-slate-900/50 text-slate-400 hover:text-slate-200"
+                          ? "border-[#bd8f3a]/60 bg-[#bd8f3a]/15 text-[#e9d1a0]"
+                          : "border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-zinc-200"
                       }`}
                     >
                       {pos === "pre" ? "Pre-Norm" : "Post-Norm"}
@@ -645,9 +645,9 @@ export function InspectorPanel({
                 />
 
                 {/* Mixer Section */}
-                <div className="space-y-2.5 rounded-lg border border-slate-800/90 bg-slate-900/40 p-2.5">
+                <div className="space-y-2.5 border-t border-zinc-800/70 pt-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-cyan-400">
+                    <span className="text-[14px] font-semibold text-[#d2a148]">
                       Sequence Mixer
                     </span>
                   </div>
@@ -670,10 +670,10 @@ export function InspectorPanel({
                             });
                           }
                         }}
-                        className={`rounded border py-1 font-mono text-[11px] transition ${
+                        className={`rounded border py-1 font-mono text-[14px] transition ${
                           mixer.type === id
-                            ? "border-cyan-400/70 bg-cyan-500/15 text-cyan-200"
-                            : "border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200"
+                            ? "border-[#d2a148]/70 bg-[#bd8f3a]/15 text-[#e9d1a0]"
+                            : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
                         }`}
                       >
                         {label}
@@ -718,7 +718,7 @@ export function InspectorPanel({
                           }
                         />
                         <label className="block">
-                          <span className="mb-1 block text-[11px] text-slate-400">
+                          <span className="mb-1 block text-[14px] text-zinc-400">
                             sliding_window
                           </span>
                           <input
@@ -737,7 +737,7 @@ export function InspectorPanel({
                                 },
                               });
                             }}
-                            className="w-full rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-100 outline-none focus:border-cyan-500"
+                            className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
                           />
                         </label>
                       </div>
@@ -804,7 +804,7 @@ export function InspectorPanel({
                       </div>
                       <div className="grid grid-cols-2 gap-2">
                         <label className="block">
-                          <span className="mb-1 block text-[11px] text-slate-400">q_lora_rank</span>
+                          <span className="mb-1 block text-[14px] text-zinc-400">q_lora_rank</span>
                           <input
                             type="number"
                             min={0}
@@ -821,7 +821,7 @@ export function InspectorPanel({
                                 },
                               });
                             }}
-                            className="w-full rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-100 outline-none focus:border-cyan-500"
+                            className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
                           />
                         </label>
                         <NumberInput
@@ -914,8 +914,8 @@ export function InspectorPanel({
                 </div>
 
                 {/* FFN Section */}
-                <div className="space-y-2.5 rounded-lg border border-slate-800/90 bg-slate-900/40 p-2.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
+                <div className="space-y-2.5 border-t border-zinc-800/70 pt-3">
+                  <div className="text-[14px] font-semibold text-amber-400">
                     Feed-Forward Network
                   </div>
                   <div className="grid grid-cols-2 gap-1">
@@ -931,10 +931,10 @@ export function InspectorPanel({
                             });
                           }
                         }}
-                        className={`rounded border py-1 font-mono text-[11px] uppercase transition ${
+                        className={`rounded border py-1 font-mono text-[14px] transition ${
                           ffn.type === fType
                             ? "border-amber-400/70 bg-amber-500/15 text-amber-200"
-                            : "border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200"
+                            : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
                         }`}
                       >
                         {fType}
@@ -944,7 +944,7 @@ export function InspectorPanel({
 
                   <div className="grid grid-cols-2 gap-2">
                     <label className="block">
-                      <span className="mb-1 block text-[11px] text-slate-400">Activation</span>
+                      <span className="mb-1 block text-[14px] text-zinc-400">Activation</span>
                       <select
                         value={ffn.activation}
                         onChange={(e) =>
@@ -953,7 +953,7 @@ export function InspectorPanel({
                             ffn: { ...ffn, activation: e.target.value as ActivationType },
                           })
                         }
-                        className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 outline-none focus:border-cyan-500"
+                        className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
                       >
                         <option value="swiglu">SwiGLU</option>
                         <option value="geglu">GeGLU</option>

@@ -48,12 +48,12 @@ function PostTrainCurve({
     .join(" ");
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-[#121722] p-3.5">
+    <div className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-3.5">
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+        <span className="text-xs font-semibold text-zinc-300">
           {method.toUpperCase()} Loss Trajectory
         </span>
-        <span className="font-mono text-[10px] text-cyan-300">
+        <span className="font-mono text-[13px] text-[#dfb86c]">
           {metrics[0].loss.toFixed(4)} → {metrics[metrics.length - 1].loss.toFixed(4)}
         </span>
       </div>
@@ -62,12 +62,12 @@ function PostTrainCurve({
           const y = padT + plotH * (1 - t);
           return (
             <g key={t}>
-              <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="#1e293b" strokeDasharray="2 3" />
+              <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="#262b24" strokeDasharray="2 3" />
               <text
                 x={padL - 6}
                 y={y + 3}
                 textAnchor="end"
-                fill="#64748b"
+                fill="#7f867b"
                 fontSize="8.5"
                 fontFamily="monospace"
               >
@@ -76,7 +76,7 @@ function PostTrainCurve({
             </g>
           );
         })}
-        <path d={path} fill="none" stroke="#22d3ee" strokeWidth="2" />
+        <path d={path} fill="none" stroke="#d2a148" strokeWidth="2" />
       </svg>
     </div>
   );
@@ -158,18 +158,18 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-1 overflow-hidden bg-[#0b0e14]">
+    <div className="flex h-full min-h-0 flex-1 overflow-hidden bg-[#10120f]">
       {/* Left: Post-Training + HF Import Controls */}
-      <aside className="flex w-88 shrink-0 flex-col border-r border-slate-800 bg-[#0f131c]">
-        <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-          <span className="flex items-center gap-2 text-xs font-semibold text-slate-200">
-            <Sparkles className="h-4 w-4 text-violet-400" />
+      <aside className="flex w-88 shrink-0 flex-col border-r border-zinc-800 bg-[#151814]">
+        <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
+          <span className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
+            <Sparkles className="h-4 w-4 text-[#9aae9c]" />
             Post-Training & Open-Weight Import
           </span>
           <button
             type="button"
             onClick={refreshCheckpoints}
-            className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
           >
             <RefreshCw className="h-3.5 w-3.5" />
           </button>
@@ -177,11 +177,11 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
           <label className="block">
-            <span className="mb-1 block text-[11px] text-slate-400">Base Checkpoint</span>
+            <span className="mb-1 block text-[14px] text-zinc-400">Base Checkpoint</span>
             <select
               value={selectedCkpt}
               onChange={(e) => setSelectedCkpt(e.target.value)}
-              className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100"
+              className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100"
             >
               {checkpoints.length === 0 ? (
                 <option value="">No checkpoints — run Pretrain or Import HF</option>
@@ -197,17 +197,17 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
 
           {/* Method Switcher */}
           <div>
-            <span className="mb-1 block text-[11px] text-slate-400">Alignment Method</span>
+            <span className="mb-1 block text-[14px] text-zinc-400">Alignment Method</span>
             <div className="grid grid-cols-3 gap-1">
               {(["sft", "dpo", "grpo"] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
                   onClick={() => setMethod(m)}
-                  className={`rounded border py-1.5 font-mono text-xs uppercase transition ${
+                  className={`rounded border py-1.5 font-mono text-xs transition ${
                     method === m
-                      ? "border-violet-400/70 bg-violet-500/15 text-violet-200"
-                      : "border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200"
+                      ? "border-[#9aae9c]/70 bg-[#7d9180]/15 text-[#c9d6c9]"
+                      : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
                   }`}
                 >
                   {m}
@@ -218,56 +218,56 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
 
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
-              <span className="mb-1 block text-[11px] text-slate-400">Steps</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">Steps</span>
               <input
                 type="number"
                 min={1}
                 max={1000}
                 value={steps}
                 onChange={(e) => setSteps(Math.max(1, Number(e.target.value) || 10))}
-                className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100"
+                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100"
               />
             </label>
             <label className="block">
-              <span className="mb-1 block text-[11px] text-slate-400">Learning Rate</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">Learning Rate</span>
               <input
                 type="number"
                 step={0.0002}
                 value={lr}
                 onChange={(e) => setLr(Math.max(1e-6, Number(e.target.value) || 1e-4))}
-                className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100"
+                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100"
               />
             </label>
           </div>
 
           <div className="grid grid-cols-3 gap-2">
             <label className="block">
-              <span className="mb-1 block text-[11px] text-slate-400">LoRA Rank</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">LoRA Rank</span>
               <input
                 type="number"
                 min={0}
                 max={128}
                 value={loraRank}
                 onChange={(e) => setLoraRank(Math.max(0, Number(e.target.value) || 0))}
-                className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100"
+                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100"
               />
             </label>
             <label className="block">
-              <span className="mb-1 block text-[11px] text-slate-400">LoRA Alpha</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">LoRA Alpha</span>
               <input
                 type="number"
                 min={1}
                 value={loraAlpha}
                 onChange={(e) => setLoraAlpha(Math.max(1, Number(e.target.value) || 16))}
-                className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100"
+                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100"
               />
             </label>
             <label className="block">
-              <span className="mb-1 block text-[11px] text-slate-400">Device</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">Device</span>
               <select
                 value={device}
                 onChange={(e) => setDevice(e.target.value as "auto" | "cuda" | "mps" | "cpu")}
-                className="w-full rounded-md border border-slate-800 bg-slate-950 px-1.5 py-1.5 font-mono text-xs text-slate-100"
+                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-1.5 py-1.5 font-mono text-xs text-zinc-100"
               >
                 <option value="auto">Auto</option>
                 <option value="mps">MPS</option>
@@ -279,27 +279,27 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
 
           {method === "dpo" && (
             <label className="block">
-              <span className="mb-1 block text-[11px] text-slate-400">DPO Beta (β)</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">DPO Beta (β)</span>
               <input
                 type="number"
                 step={0.05}
                 value={beta}
                 onChange={(e) => setBeta(Math.max(0.01, Number(e.target.value) || 0.1))}
-                className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100"
+                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100"
               />
             </label>
           )}
 
           {method === "grpo" && (
             <label className="block">
-              <span className="mb-1 block text-[11px] text-slate-400">GRPO Group Rollouts (G)</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">GRPO Group Rollouts (G)</span>
               <input
                 type="number"
                 min={2}
                 max={16}
                 value={groupSize}
                 onChange={(e) => setGroupSize(Math.max(2, Number(e.target.value) || 4))}
-                className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100"
+                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100"
               />
             </label>
           )}
@@ -308,15 +308,15 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
             type="button"
             disabled={!selectedCkpt || running}
             onClick={handleRun}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-violet-500 py-2 text-xs font-semibold text-white transition hover:bg-violet-400 disabled:opacity-40"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#7d9180] py-2 text-xs font-semibold text-white transition hover:bg-[#9aae9c] disabled:opacity-40"
           >
             {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
             Run {loraRank > 0 ? `LoRA-${method.toUpperCase()}` : `Full ${method.toUpperCase()}`}
           </button>
 
           {/* Hugging Face Open-Weight Importer */}
-          <div className="space-y-2 border-t border-slate-800 pt-3">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="space-y-2 border-t border-zinc-800 pt-3">
+            <div className="text-[14px] font-semibold text-zinc-400">
               Import HF Open-Weight (`source: pretrained`)
             </div>
             <input
@@ -324,13 +324,13 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
               value={hfSource}
               onChange={(e) => setHfSource(e.target.value)}
               placeholder="Local HF dir or repo (Llama / Qwen / Mistral)"
-              className="w-full rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-100 outline-none focus:border-cyan-500"
+              className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
             />
             <button
               type="button"
               disabled={!hfSource.trim() || importing}
               onClick={handleImportHf}
-              className="flex w-full items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 py-1.5 text-xs text-slate-200 hover:border-cyan-500/60 disabled:opacity-40"
+              className="flex w-full items-center justify-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 py-1.5 text-xs text-zinc-200 hover:border-[#bd8f3a]/60 disabled:opacity-40"
             >
               {importing ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -341,11 +341,11 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
             </button>
             {importRes && (
               <div className="space-y-1.5">
-                <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-2 font-mono text-[10px] text-emerald-200">
+                <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-2 font-mono text-[13px] text-emerald-200">
                   Imported {importRes.architecture_name} ({importRes.mapped_tensors} tensors)
                 </div>
                 {importRes.warnings && importRes.warnings.length > 0 && (
-                  <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 font-mono text-[10px] text-amber-200">
+                  <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 font-mono text-[13px] text-amber-200">
                     {importRes.warnings.map((w, i) => (
                       <div key={i}>⚠ {w}</div>
                     ))}
@@ -367,12 +367,12 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-6">
         <div className="mx-auto w-full max-w-4xl space-y-5">
           <div>
-            <h2 className="text-base font-semibold text-slate-100">
+            <h2 className="text-base font-semibold text-zinc-100">
               Post-Training Workbench (Native LoRA · SFT · DPO · GRPO)
             </h2>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs text-zinc-400">
               Fine-tune any from-scratch or imported open-weight checkpoint. LoRA automatically saves
-              both <code className="text-violet-300">adapter.safetensors</code> and a lossless merged
+              both <code className="text-[#b8c7b9]">adapter.safetensors</code> and a lossless merged
               checkpoint.
             </p>
           </div>
@@ -386,7 +386,7 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
                     <div className="text-sm font-semibold text-emerald-200">
                       {result.method.toUpperCase()} Complete ({result.elapsed_sec}s on {result.device})
                     </div>
-                    <div className="font-mono text-[11px] text-slate-300">
+                    <div className="font-mono text-[14px] text-zinc-300">
                       {result.checkpoint_dir}
                     </div>
                   </div>
@@ -395,14 +395,14 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
                   <button
                     type="button"
                     onClick={() => onCompareInEval(selectedCkpt, result.checkpoint_dir)}
-                    className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-500/60"
+                    className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-[#bd8f3a]/60"
                   >
                     Regression Diff
                   </button>
                   <button
                     type="button"
                     onClick={() => onOpenPlayground(result.checkpoint_dir)}
-                    className="flex items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+                    className="flex items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
                   >
                     Playground
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -448,15 +448,15 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
                 ].map((c) => (
                   <div
                     key={c.label}
-                    className="rounded-xl border border-slate-800 bg-[#121722] p-3.5"
+                    className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-3.5"
                   >
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    <div className="text-[13px] font-semibold text-zinc-400">
                       {c.label}
                     </div>
-                    <div className="mt-1 font-mono text-base font-semibold text-slate-100 tabular-nums">
+                    <div className="mt-1 font-mono text-base font-semibold text-zinc-100 tabular-nums">
                       {c.value}
                     </div>
-                    <div className="font-mono text-[10px] text-slate-400">{c.sub}</div>
+                    <div className="font-mono text-[13px] text-zinc-400">{c.sub}</div>
                   </div>
                 ))}
               </div>
@@ -464,7 +464,7 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
               <PostTrainCurve metrics={result.metrics} method={result.method} />
             </>
           ) : (
-            <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-slate-800 bg-[#121722]/50 text-xs text-slate-500">
+            <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-zinc-800 bg-[#1a1d19]/50 text-xs text-zinc-500">
               Select a checkpoint on the left and run LoRA-SFT, DPO, or GRPO to view alignment curves.
             </div>
           )}
