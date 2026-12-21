@@ -1,0 +1,1 @@
+"""Mold CLI entrypoint."""
