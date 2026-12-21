@@ -581,6 +581,7 @@ version = "0.1.0"
 source = { editable = "packages/mold-cli" }
 dependencies = [
     { name = "mold-core" },
+    { name = "mold-runtime" },
     { name = "mold-server" },
     { name = "rich" },
     { name = "typer" },
@@ -589,6 +590,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "mold-core", editable = "packages/mold-core" },
+    { name = "mold-runtime", editable = "packages/mold-runtime" },
     { name = "mold-server", editable = "packages/mold-server" },
     { name = "rich", specifier = ">=13.9" },
     { name = "typer", specifier = ">=0.15" },

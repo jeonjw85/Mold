@@ -16,6 +16,8 @@ apps/mold-studio/dist/
 
 # Mold runtime artifacts
 runs/
+.mold_studio_runs/
+.mold_runs/
 checkpoints/
 exports/
 *.safetensors

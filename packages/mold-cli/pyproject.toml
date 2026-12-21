@@ -9,6 +9,7 @@ description = "CLI for Mold LLM architecture analysis, codegen, and builds"
 requires-python = ">=3.11"
 dependencies = [
     "mold-core",
+    "mold-runtime",
     "mold-server",
     "typer>=0.15",
     "rich>=13.9",
@@ -22,4 +23,5 @@ packages = ["src/mold_cli"]
 
 [tool.uv.sources]
 mold-core = { workspace = true }
+mold-runtime = { workspace = true }
 mold-server = { workspace = true }

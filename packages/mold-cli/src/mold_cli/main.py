@@ -469,5 +469,198 @@ def studio(
     uvicorn.run(fastapi_app, host=host, port=port, log_level="warning")
 
 
+tokenizer_app = typer.Typer(help="Train and inspect Byte-Level BPE tokenizers.")
+app.add_typer(tokenizer_app, name="tokenizer")
+
+
+@tokenizer_app.command("train")
+def tokenizer_train_cmd(
+    out: Annotated[Path, typer.Option("--out", "-o", help="Output directory")] = Path(
+        "./tokenizer"
+    ),
+    corpus: Annotated[
+        list[Path] | None,
+        typer.Option("--corpus", "-c", help="Input .txt or .jsonl files (defaults to sample)"),
+    ] = None,
+    vocab_size: Annotated[int, typer.Option("--vocab-size", "-v")] = 4096,
+) -> None:
+    """Train a Byte-Level BPE tokenizer from local corpus files or the built-in sample."""
+    from mold_runtime import get_sample_corpus, iter_corpus_texts, train_bpe_tokenizer
+
+    texts = list(iter_corpus_texts(corpus)) if corpus else get_sample_corpus(repeat=40)
+    _, manifest = train_bpe_tokenizer(texts, out, vocab_size=vocab_size)
+    console.print(
+        Panel.fit(
+            f"[bold green]Trained BPE Tokenizer[/bold green]\n"
+            f"  Vocab:   {manifest.actual_vocab_size:,} (target {manifest.vocab_size:,})\n"
+            f"  Path:    {manifest.tokenizer_path}\n"
+            f"  SHA-256: {manifest.sha256[:16]}...",
+            title="Mold Tokenizer Lab",
+        )
+    )
+
+
+@tokenizer_app.command("inspect")
+def tokenizer_inspect_cmd(
+    tokenizer_path: Annotated[Path, typer.Argument(help="Path to tokenizer.json or directory")],
+    text: Annotated[str, typer.Argument(help="Text to tokenize and inspect")],
+) -> None:
+    """Inspect token boundaries, fertility (tokens/word), and byte compression."""
+    from mold_runtime import inspect_tokenization, load_tokenizer
+
+    tok = load_tokenizer(tokenizer_path)
+    insp = inspect_tokenization(tok, text)
+    console.print(
+        Panel.fit(
+            f"Tokens: [bold cyan]{insp.token_count}[/bold cyan]  |  "
+            f"Fertility: [bold]{insp.fertility:.2f}[/bold] tok/word  |  "
+            f"Compression: [bold]{insp.bytes_per_token:.2f}[/bold] bytes/tok\n\n"
+            + " ".join(f"[reverse]{p.text}[/reverse]" for p in insp.pieces),
+            title="Token Inspection",
+        )
+    )
+
+
+@app.command("build")
+def build_cmd(
+    target: Annotated[
+        str, typer.Argument(help="Path to arch.json, mold.yaml, directory, or preset name")
+    ],
+    out: Annotated[Path, typer.Option("--out", "-o", help="Build output directory")] = Path(
+        "./mold_build"
+    ),
+    corpus: Annotated[
+        list[Path] | None,
+        typer.Option("--corpus", "-c", help="Input .txt/.jsonl files (defaults to sample corpus)"),
+    ] = None,
+    vocab_size: Annotated[int | None, typer.Option("--vocab-size")] = None,
+    steps: Annotated[int, typer.Option("--steps", "-s")] = 40,
+    seq_len: Annotated[int, typer.Option("--seq-len", "-L")] = 128,
+    batch_size: Annotated[int, typer.Option("--batch-size", "-B")] = 4,
+    lr: Annotated[float, typer.Option("--lr")] = 1e-3,
+    schedule: Annotated[Literal["wsd", "cosine", "constant"], typer.Option("--schedule")] = "wsd",
+    device: Annotated[Literal["auto", "cuda", "mps", "cpu"], typer.Option("--device")] = "auto",
+    gguf: Annotated[Literal["f16", "f32", "none"], typer.Option("--gguf")] = "f16",
+) -> None:
+    """Run an end-to-end from-scratch LLM build (Tokenizer -> Shards -> Pretrain -> Export)."""
+    from mold_runtime import PretrainRunConfig, TrainStepEvent, run_e2e_build
+
+    spec = _load_spec(target)
+    cfg = PretrainRunConfig(
+        run_name=spec.name,
+        max_steps=steps,
+        seq_len=seq_len,
+        micro_batch_size=batch_size,
+        lr=lr,
+        lr_schedule=schedule,
+        device=device,
+        eval_interval=max(1, steps // 4),
+        checkpoint_interval=max(1, steps // 2),
+    )
+
+    console.print(f"[bold cyan]Starting from-scratch build for '{spec.name}'...[/bold cyan]")
+
+    def _on_step(ev: TrainStepEvent) -> None:
+        if ev.step == 1 or ev.step % max(1, steps // 8) == 0 or ev.step == ev.max_steps:
+            val_part = f" | val={ev.val_loss:.4f}" if ev.val_loss is not None else ""
+            console.print(
+                f"  step {ev.step:>4}/{ev.max_steps} | loss={ev.train_loss:.4f}{val_part} | "
+                f"lr={ev.lr:.2e} | grad={ev.grad_norm:.2f} | {ev.tokens_per_sec:,.0f} tok/s"
+            )
+
+    res = run_e2e_build(
+        spec=spec,
+        work_dir=out,
+        corpus_paths=corpus,
+        vocab_size=vocab_size,
+        train_config=cfg,
+        export_gguf_dtype=None if gguf == "none" else gguf,
+        on_step=_on_step,
+    )
+
+    exp_lines = "\n".join(
+        f"  - [{e.format}] {e.output_path} ({_fmt_bytes(e.size_bytes)})" for e in res.exports
+    )
+    console.print(
+        Panel.fit(
+            f"[bold green]Build Complete[/bold green] ({res.training.elapsed_sec:.1f}s on "
+            f"[cyan]{res.training.device}[/cyan])\n"
+            f"  Params:     {res.training.total_params:,}\n"
+            f"  Final Loss: train={res.training.final_train_loss:.4f}, "
+            f"val={res.training.final_val_loss}\n"
+            f"  Checkpoint: {res.training.checkpoint_dir}\n"
+            f"  Exports:\n{exp_lines}",
+            title="Mold Build Summary",
+        )
+    )
+
+
+@app.command("generate")
+def generate_cmd(
+    checkpoint_dir: Annotated[Path, typer.Argument(help="Trained checkpoint directory")],
+    prompt: Annotated[str, typer.Option("--prompt", "-p")] = "Transformers ",
+    max_tokens: Annotated[int, typer.Option("--max-tokens", "-n")] = 32,
+    temperature: Annotated[float, typer.Option("--temp", "-t")] = 0.8,
+    top_k: Annotated[int, typer.Option("--top-k", "-k")] = 20,
+    show_logprobs: Annotated[bool, typer.Option("--logprobs")] = False,
+) -> None:
+    """Generate text from a trained checkpoint with optional token logprob/entropy table."""
+    from mold_runtime import generate_with_logprobs
+
+    res = generate_with_logprobs(
+        checkpoint_dir=checkpoint_dir,
+        prompt=prompt,
+        max_new_tokens=max_tokens,
+        temperature=temperature,
+        top_k=top_k,
+    )
+    console.print(
+        Panel.fit(
+            f"[dim]{res.prompt}[/dim][bold cyan]{res.generated_text}[/bold cyan]\n\n"
+            f"[dim]{len(res.tokens)} tokens · {res.tokens_per_sec:.1f} tok/s on {res.device}[/dim]",
+            title="Mold Playground",
+        )
+    )
+    if show_logprobs:
+        tbl = Table(title="Per-Token Logprob & Entropy")
+        tbl.add_column("#", justify="right")
+        tbl.add_column("Token")
+        tbl.add_column("Prob", justify="right")
+        tbl.add_column("Logprob", justify="right")
+        tbl.add_column("Entropy (bits)", justify="right")
+        for idx, tok in enumerate(res.tokens, 1):
+            tbl.add_row(
+                str(idx),
+                repr(tok.text),
+                f"{tok.prob * 100:.1f}%",
+                f"{tok.logprob:.3f}",
+                f"{tok.entropy:.2f}",
+            )
+        console.print(tbl)
+
+
+@app.command("export")
+def export_cmd(
+    checkpoint_dir: Annotated[Path, typer.Argument(help="Trained checkpoint directory")],
+    out: Annotated[Path, typer.Option("--out", "-o")] = Path("./exports"),
+    fmt: Annotated[
+        Literal["safetensors", "gguf_f16", "gguf_f32"], typer.Option("--format", "-f")
+    ] = "gguf_f16",
+) -> None:
+    """Export a trained checkpoint to a Safetensors bundle or GGUF v3 binary."""
+    from mold_runtime import export_gguf, export_safetensors_bundle
+
+    if fmt == "safetensors":
+        art = export_safetensors_bundle(checkpoint_dir, out)
+    else:
+        dtype: Literal["f16", "f32"] = "f16" if fmt == "gguf_f16" else "f32"
+        target_file = out if out.suffix == ".gguf" else out / f"model-{dtype}.gguf"
+        art = export_gguf(checkpoint_dir, target_file, dtype=dtype)
+    console.print(
+        f"[bold green]Exported [{art.format}][/bold green]: {art.output_path} "
+        f"({_fmt_bytes(art.size_bytes)}, {art.tensor_count} tensors)"
+    )
+
+
 if __name__ == "__main__":
     app()
