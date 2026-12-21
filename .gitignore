@@ -12,6 +12,7 @@ build/
 # Node / Studio UI (M2+)
 node_modules/
 apps/mold-studio/dist/
+*.tsbuildinfo
 
 # Mold runtime artifacts
 runs/
