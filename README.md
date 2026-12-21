@@ -2,24 +2,27 @@
 
 **Local-first LLM Architecture Composer, Static Analyzer, and From-Scratch Build System.**
 
-Mold is an open-source professional toolchain for ML engineers and researchers building generative LLMs from scratch—combining a 2-layer declarative IR, pre-flight static analysis, standalone PyTorch code generation, a local visual IDE (`Mold Studio`), and a complete From-Scratch execution runtime (BPE Tokenizer Lab, Memmap Sharder, Apple MPS/CUDA/CPU Pretrainer, Safetensors & GGUF v3 Export, and Logprob/Entropy Playground).
+Mold is an open-source professional toolchain for ML engineers and researchers building generative LLMs from scratch (and extending to open-weight post-training)—combining a pure-Python 2-layer Architecture IR, pre-flight static analysis, standalone PyTorch codegen, native **Apple Silicon MLX** & PyTorch execution engines, **Hugging Face open-weight import + native LoRA / SFT / DPO / GRPO**, a **Parquet/PDF/MinHash Data Curator**, **Perplexity/BPB & MCQ Evaluation Suite**, a **React Flow Visual IDE (`Mold Studio`)**, and a **Tauri v2 native desktop wrapper**.
 
-## Features (Milestones 1–3)
+## Capabilities (Milestones 1–4)
 
-- **2-Layer Architecture IR (`mold-core`)**: Macro repeating/hybrid stages (`BlockStage`) + configurable blocks supporting `Attention` (MHA/GQA/MQA, QK-Norm, Sliding Window), **DeepSeek-V3 `MLA`** (compressed KV latent + decoupled RoPE), **`SSM`** (Mamba-style selective state space), `Dense` (`SwiGLU`/`GeGLU`/`GELU`/`SiLU`/`ReLU`), and sparse **`MoE`** (Top-K routed + shared experts).
-- **Pre-Flight Static Analyzer & Linter**: Exact parameter breakdown (0% error cross-verified against `torch.device("meta")`), per-device training VRAM breakdown (DP/TP/ZeRO 0–3, Activation Checkpointing, FlashAttention), exact GEMM + $O(L^2)$ attention FLOPs, context-length scaling sweep (`512 → 32K`), and Apple Silicon / NVIDIA GPU fit matrix.
-- **Standalone PyTorch Codegen**: Generates clean, hackable `model.py`, `config.json`, and 0-memory `verify.py` with zero dependency on `mold-core`.
-- **From-Scratch Execution Runtime (`mold-runtime`)**:
-  - **Tokenizer Lab**: Rust-backed Byte-Level BPE training + multilingual Fertility & byte-compression inspection.
-  - **Data Sharder**: Packed `uint16`/`uint32` memory-mapped binary shards (`train.bin`, `val.bin`).
-  - **Pretrain Runner**: Local CUDA / Apple Silicon MPS / CPU training with WSD & Cosine LR schedules, AdamW parameter grouping, grad clipping, Safetensors checkpointing & resume, and live sample generation.
-  - **Export & Logprob Playground**: Self-contained Safetensors bundles, spec-compliant **GGUF v3** binary export (`f16`/`f32`), and token-level Probability / Logprob / Shannon Entropy / Top-5 candidate debugging.
-- **Mold Studio IDE (`apps/mold-studio` + `mold-server`)**: 6-workspace visual IDE (`Composer`, `PyTorch`, `JSON`, `Tokenizer`, `Train`, `Playground`).
+- **2-Layer Architecture IR (`mold-core`, zero PyTorch dependency)**:
+  - Macro repeating/hybrid stages (`BlockStage`) + Block mixers (`Attention` MHA/GQA/MQA/QK-Norm/SlidingWindow, **DeepSeek-V3 `MLA`**, **`SSM`** Mamba-style) and FFNs (`Dense` SwiGLU/GeGLU/GELU/SiLU/ReLU, sparse **`MoE`** Top-K routed + shared experts).
+  - Pre-flight Linter (`E001`–`E005`, `W001`–`W011`), exact parameter count (0% mismatch cross-verified on `torch.device("meta")`), per-device training VRAM breakdown (DP/TP/ZeRO 0–3, Activation Checkpointing, FlashAttention), exact GEMM + $O(L^2)$ attention FLOPs, context sweep (`512 → 32K`), and Apple Silicon / NVIDIA GPU fit matrix.
+  - Clean standalone `model.py` + `config.json` + `verify.py` codegen.
+- **From-Scratch & Post-Training Execution Runtime (`mold-runtime`)**:
+  - **Dual Compute Backends**: PyTorch (`cuda` / Apple `mps` / `cpu`) AND native **Apple Silicon MLX (`backend: mlx_local`)** with PyTorch-compatible `model.safetensors` cross-loading.
+  - **Tokenizer Lab & Memmap Sharder**: Rust-backed Byte-Level BPE training + Fertility/byte-compression analysis + packed `uint16`/`uint32` memmap shards.
+  - **Open-Weight Import & Post-Training**: Import HF Llama/Qwen2/Qwen3/Mistral/GPT-2 configs & Safetensors → native zero-dependency **LoRA** (exact merge + delta adapter) → **SFT** (prompt-masked), **DPO**, and **GRPO / RLVR**.
+  - **Data Curator & Eval Suite**: Parquet/PDF/JSONL/TXT ingest, quality filters, PII masking (`<EMAIL>`, `<PHONE>`, `<IP>`, `<RRN>`), Exact + **MinHash LSH** near-deduplication, Perplexity/Bits-Per-Byte, Log-Likelihood MCQ benchmarks, and checkpoint regression comparison.
+  - **Export & Logprob Playground**: Safetensors bundles, pure-Python **GGUF v3** binary writer (`f16`/`f32`), and token-level Probability / Logprob / Shannon Entropy / Top-5 candidate debugging.
+- **Mold Studio IDE & Tauri v2 Desktop App (`apps/mold-studio`)**:
+  - 6-workspace IDE (`Composer`, `PyTorch`, `JSON`, `Tokenizer`, `Train`, `Playground`) + thin Tauri v2 native desktop shell (`apps/mold-studio/src-tauri`) with auto-managed local `mold-server`.
 
 ## Quickstart
 
 ```bash
-# 1. Install Python workspace dependencies
+# 1. Install Python workspace dependencies (installs Apple MLX automatically on Apple Silicon)
 uv sync --dev
 
 # 2. Build Mold Studio frontend bundle
@@ -32,31 +35,33 @@ uv run mold studio
 ### CLI Commands
 
 ```bash
-# List built-in reference presets (gpt2-124m, llama-150m, deepseek-mla-300m, moe-300m, hybrid-150m)
+# Pre-flight architecture analysis & standalone PyTorch codegen
 uv run mold presets
-
-# Run pre-flight static analysis
 uv run mold analyze deepseek-mla-300m --seq-len 4096 --batch-size 4
-
-# Generate standalone PyTorch model.py + config.json + verify.py
 uv run mold codegen deepseek-mla-300m --out ./generated
 
-# Train and inspect a Byte-Level BPE tokenizer
-uv run mold tokenizer train --out ./tokenizer --vocab-size 4096
-uv run mold tokenizer inspect ./tokenizer "생성형 LLM 테스트"
+# Data curation (Parquet / PDF / JSONL / TXT -> PII masked + MinHash deduplicated)
+uv run mold curate ./raw/*.parquet ./papers/*.pdf --out ./curated.parquet
 
-# Run a complete From-Scratch E2E build (Tokenizer -> Shards -> Pretrain -> Safetensors + GGUF)
-uv run mold build llama-150m --out ./my-build --steps 60 --seq-len 128
+# From-scratch E2E build (PyTorch MPS/CUDA or native Apple MLX)
+uv run mold build llama-150m --out ./my-build --backend mlx_local --steps 60 --seq-len 128
 
-# Generate text with per-token logprob & Shannon entropy inspection
+# Open-weight HF import + LoRA SFT / DPO / GRPO post-training
+uv run mold import-hf ./local-llama --out ./imported
+uv run mold posttrain ./my-build/run/checkpoint-final --method dpo --lora-rank 8 --steps 20
+
+# Automated evaluation & checkpoint regression diff
+uv run mold eval ./my-build/run/checkpoint-final
+uv run mold eval ./posttrained/checkpoint-final --compare ./my-build/run/checkpoint-final
+
+# Interactive generation with per-token logprob & Shannon entropy table
 uv run mold generate ./my-build/run/checkpoint-final --prompt "Transformers " --logprobs
 ```
 
-## Architecture Boundary
+### Native Desktop Build (Tauri v2)
 
-- `packages/mold-core`: Pure-Python IR, static analyzer, PyTorch code generator, and presets (**zero PyTorch import required**—portable to lightweight servers or browser WASM/Pyodide).
-- `packages/mold-runtime`: Execution runtime (`torch`, `tokenizers`, `safetensors`, `numpy`) for BPE training, memmap sharding, pretraining, GGUF/Safetensors export, and logprob decoding.
-- `packages/mold-server`: Local FastAPI daemon bridging Mold Studio UI, `mold-core`, and `mold-runtime`.
-- `packages/mold-cli`: Rich CLI built with Typer (`presets`, `init`, `analyze`, `codegen`, `schema`, `studio`, `tokenizer`, `build`, `generate`, `export`).
-- `apps/mold-studio`: React 19 + TypeScript + Vite + React Flow visual IDE.
-- `tests/`: Automated unit, API, E2E MPS/CPU runtime, and `torch.device("meta")` cross-verification tests.
+```bash
+cd apps/mold-studio
+pnpm tauri:dev    # Run native macOS/Linux/Windows desktop window in dev mode
+pnpm tauri:build  # Build distributable native bundle (.app / .dmg / .AppImage)
+```
