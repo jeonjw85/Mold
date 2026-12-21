@@ -2,7 +2,7 @@
 
 Mold Studio is the local visual workspace for Mold. It runs in the browser at `http://127.0.0.1:8420` and can also be wrapped as a Tauri v2 desktop app.
 
-The UI supports **Korean / English**. Use the language button in the top-right corner; the choice is stored in localStorage.
+The UI supports **English / Korean** and defaults to English. Use the language button in the top-right corner; the choice is stored in localStorage.
 
 ## Workspace map
 

@@ -339,7 +339,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ignore storage access errors.
     }
-    return "ko";
+    return "en";
   });
 
   const setLanguage = useCallback((next: Language) => {
