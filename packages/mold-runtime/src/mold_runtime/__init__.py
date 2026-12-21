@@ -21,6 +21,7 @@ from mold_runtime.curator import (
     ingest_documents,
 )
 from mold_runtime.data import (
+    DEFAULT_SHARD_SIZE_TOKENS,
     MemmapTokenDataset,
     ShardManifest,
     build_memmap_shards,
@@ -112,6 +113,7 @@ __all__ = [
     "CuratorConfig",
     "CuratorReport",
     "DEFAULT_MOLD_CHAT_TEMPLATE",
+    "DEFAULT_SHARD_SIZE_TOKENS",
     "DpoExample",
     "EvalReport",
     "ExportArtifact",

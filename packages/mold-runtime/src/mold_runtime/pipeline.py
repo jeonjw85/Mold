@@ -23,7 +23,12 @@ from mold_core.ir import (
     TokenizerStageConfig,
 )
 from mold_runtime.curator import ingest_documents
-from mold_runtime.data import ShardManifest, build_memmap_shards, get_sample_corpus
+from mold_runtime.data import (
+    DEFAULT_SHARD_SIZE_TOKENS,
+    ShardManifest,
+    build_memmap_shards,
+    get_sample_corpus,
+)
 from mold_runtime.export import ExportArtifact, export_gguf, export_safetensors_bundle
 from mold_runtime.lora import LoraConfig
 from mold_runtime.mlx_backend import run_mlx_pretrain
@@ -75,6 +80,7 @@ def run_e2e_build(
     train_config: PretrainRunConfig | None = None,
     backend: Literal["pytorch_local", "mlx_local"] = "pytorch_local",
     export_gguf_dtype: Literal["f16", "f32", "q8_0"] | None = "f16",
+    shard_size_tokens: int = DEFAULT_SHARD_SIZE_TOKENS,
     on_step: Callable[[TrainStepEvent], None] | None = None,
     stop_event: threading.Event | None = None,
 ) -> BuildResult:
@@ -92,20 +98,18 @@ def run_e2e_build(
         spec = spec.model_copy(deep=True)
         spec.vocab_size = target_vocab
 
-    texts = (
-        list(iter_corpus_texts(corpus_paths))
-        if corpus_paths
-        else get_sample_corpus(repeat=40)
-    )
-
     tok_dir = root / "tokenizer"
-    tokenizer, tok_manifest = train_bpe_tokenizer(texts, tok_dir, vocab_size=target_vocab)
+    tok_iter = iter_corpus_texts(corpus_paths) if corpus_paths else get_sample_corpus(repeat=40)
+    tokenizer, tok_manifest = train_bpe_tokenizer(tok_iter, tok_dir, vocab_size=target_vocab)
     if tok_manifest.actual_vocab_size > spec.vocab_size:
         spec = spec.model_copy(deep=True)
         spec.vocab_size = tok_manifest.actual_vocab_size
 
     shard_dir = root / "shards"
-    shard_manifest = build_memmap_shards(texts, tokenizer, shard_dir)
+    shard_iter = iter_corpus_texts(corpus_paths) if corpus_paths else get_sample_corpus(repeat=40)
+    shard_manifest = build_memmap_shards(
+        shard_iter, tokenizer, shard_dir, shard_size_tokens=shard_size_tokens
+    )
 
     cfg = (train_config or PretrainRunConfig()).model_copy(
         update={"output_dir": str(root / "run")}

@@ -32,7 +32,7 @@ from mold_core.ir import (
     PosEncodingConfig,
     SsmMixer,
 )
-from mold_runtime.data import load_shard_manifest
+from mold_runtime.data import MemmapTokenDataset, load_shard_manifest
 from mold_runtime.tokenizer import load_tokenizer
 from mold_runtime.train import PretrainRunConfig, TrainRunResult, TrainStepEvent, compute_lr
 
@@ -599,19 +599,12 @@ def run_mlx_pretrain(
     if eff_seq_len < 4:
         raise ValueError(f"Validation shard too small ({manifest.val_tokens}) for seq_len.")
 
-    np_dtype = np.uint16 if manifest.dtype == "uint16" else np.uint32
-    train_data = np.memmap(manifest.train_path, dtype=np_dtype, mode="r")
-    val_data = np.memmap(manifest.val_path, dtype=np_dtype, mode="r")
-    if len(train_data) <= eff_seq_len or len(val_data) <= eff_seq_len:
-        raise ValueError(
-            f"Token shards too small for seq_len={eff_seq_len} "
-            f"(train={len(train_data)}, val={len(val_data)})."
-        )
+    train_ds = MemmapTokenDataset.from_manifest(manifest, "train", eff_seq_len)
+    val_ds = MemmapTokenDataset.from_manifest(manifest, "val", eff_seq_len)
 
-    def sample_batch(arr: np.memmap, rng: np.random.Generator) -> tuple[Any, Any]:
-        starts = rng.integers(0, len(arr) - eff_seq_len, size=config.micro_batch_size)
-        chunks = np.stack([arr[s : s + eff_seq_len + 1] for s in starts]).astype(np.int32)
-        return mx.array(chunks[:, :-1]), mx.array(chunks[:, 1:])
+    def sample_batch(ds: MemmapTokenDataset, rng: np.random.Generator) -> tuple[Any, Any]:
+        xs, ys = ds.sample_numpy_batch(rng, config.micro_batch_size, dtype=np.int32)
+        return mx.array(xs), mx.array(ys)
 
     model = build_mlx_model(spec)
     mx.eval(model.parameters())
@@ -648,7 +641,7 @@ def run_mlx_pretrain(
         eval_rng = np.random.default_rng(1337)
         vals = []
         for _ in range(config.eval_batches):
-            vx, vy = sample_batch(val_data, eval_rng)
+            vx, vy = sample_batch(val_ds, eval_rng)
             logits, _ = model(vx)
             vl = mx.mean(nn.losses.cross_entropy(logits, vy))
             mx.eval(vl)
@@ -711,7 +704,7 @@ def run_mlx_pretrain(
         accum_grads: Any = None
         accum_loss = 0.0
         for _ in range(config.grad_accum_steps):
-            bx, by = sample_batch(train_data, np_rng)
+            bx, by = sample_batch(train_ds, np_rng)
             loss, grads = loss_and_grad(model, bx, by)
             mx.eval(loss, grads)
             accum_loss += float(loss.item()) / config.grad_accum_steps

@@ -321,8 +321,8 @@ def run_pretrain(
             f"Validation shard too small ({manifest.val_tokens} tok) for seq_len={config.seq_len}."
         )
 
-    train_ds = MemmapTokenDataset(manifest.train_path, manifest.dtype, eff_seq_len)
-    val_ds = MemmapTokenDataset(manifest.val_path, manifest.dtype, eff_seq_len)
+    train_ds = MemmapTokenDataset.from_manifest(manifest, "train", eff_seq_len)
+    val_ds = MemmapTokenDataset.from_manifest(manifest, "val", eff_seq_len)
 
     model, model_py = instantiate_model_from_spec(spec)
     model = model.to(device)
