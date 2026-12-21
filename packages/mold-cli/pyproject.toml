@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mold-cli"
-version = "0.1.1"
+version = "0.2.0"
 description = "CLI for Mold LLM architecture analysis, codegen, and builds"
 requires-python = ">=3.11"
 dependencies = [

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mold-server"
-version = "0.1.1"
+version = "0.2.0"
 description = "Local FastAPI daemon bridging Mold Studio UI and mold-core"
 requires-python = ">=3.11"
 dependencies = [

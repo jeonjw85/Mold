@@ -621,7 +621,7 @@ wheels = [
 
 [[package]]
 name = "mold-cli"
-version = "0.1.1"
+version = "0.2.0"
 source = { editable = "packages/mold-cli" }
 dependencies = [
     { name = "mold-core" },
@@ -642,7 +642,7 @@ requires-dist = [
 
 [[package]]
 name = "mold-core"
-version = "0.1.1"
+version = "0.2.0"
 source = { editable = "packages/mold-core" }
 dependencies = [
     { name = "pydantic" },
@@ -657,7 +657,7 @@ requires-dist = [
 
 [[package]]
 name = "mold-runtime"
-version = "0.1.1"
+version = "0.2.0"
 source = { editable = "packages/mold-runtime" }
 dependencies = [
     { name = "mlx", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
@@ -685,7 +685,7 @@ requires-dist = [
 
 [[package]]
 name = "mold-server"
-version = "0.1.1"
+version = "0.2.0"
 source = { editable = "packages/mold-server" }
 dependencies = [
     { name = "fastapi" },
@@ -704,7 +704,7 @@ requires-dist = [
 
 [[package]]
 name = "mold-workspace"
-version = "0.1.1"
+version = "0.2.0"
 source = { virtual = "." }
 dependencies = [
     { name = "mold-cli" },

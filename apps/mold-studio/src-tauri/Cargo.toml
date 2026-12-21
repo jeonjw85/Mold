@@ -1,6 +1,6 @@
 [package]
 name = "mold-desktop"
-version = "0.1.1"
+version = "0.2.0"
 description = "Mold Studio — Native Desktop LLM Architecture Composer & From-Scratch Builder"
 authors = ["Mold Contributors"]
 license = "MIT"
