@@ -10,8 +10,10 @@ Supports 5 safe, open-source-friendly acquisition pipelines with zero heavy depe
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
+import socket
 import subprocess
 import tempfile
 import time
@@ -184,16 +186,72 @@ _WIKI_LANG_RE = re.compile(r"^[a-zA-Z0-9-]{2,16}$")
 _MAX_HTTP_BYTES = 10 * 1024 * 1024  # 10 MiB safety cap per single HTTP response
 
 
-def _http_get_bytes(url: str, timeout: float = 20.0) -> bytes:
+def _validate_public_url(url: str) -> None:
+    """Reject non-http(s) URLs and loopback/private/link-local targets (SSRF protection)."""
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme not in ("http", "https"):
         raise ValueError(f"Only http/https URLs are supported, got scheme '{parsed.scheme}'.")
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        raise ValueError(f"URL is missing a hostname: '{url}'")
+    if host == "localhost" or host.endswith((".localhost", ".local")):
+        raise ValueError(f"Refusing to fetch local host: '{host}'")
+
+    # Check literal IP addresses immediately
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None:
+        if (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_multicast
+            or ip.is_reserved
+            or ip.is_unspecified
+        ):
+            raise ValueError(f"Refusing to fetch non-public IP address: '{host}'")
+        return
+
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise RuntimeError(f"DNS lookup failed for '{host}': {exc}") from exc
+    for info in infos:
+        addr = info[4][0]
+        resolved_ip = ipaddress.ip_address(addr)
+        if (
+            resolved_ip.is_private
+            or resolved_ip.is_loopback
+            or resolved_ip.is_link_local
+            or resolved_ip.is_multicast
+            or resolved_ip.is_reserved
+            or resolved_ip.is_unspecified
+        ):
+            raise ValueError(f"Refusing to fetch non-public address for '{host}' ({resolved_ip})")
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(  # type: ignore[override]
+        self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str
+    ) -> Any:
+        _validate_public_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_SAFE_OPENER = urllib.request.build_opener(_SafeRedirectHandler())
+
+
+def _http_get_bytes(url: str, timeout: float = 20.0) -> bytes:
+    _validate_public_url(url)
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     retries = 3
     last_exc: Exception | None = None
     for attempt in range(retries):
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
+            with _SAFE_OPENER.open(req, timeout=timeout) as resp:  # noqa: S310
                 return resp.read(_MAX_HTTP_BYTES)
         except urllib.error.HTTPError as exc:
             last_exc = exc
@@ -283,30 +341,59 @@ def collect_wikipedia(
     collected_bytes = 0
 
     titles: list[str] = []
+    seen_titles: set[str] = set()
     if query and query.strip():
-        params = urllib.parse.urlencode(
-            {
-                "action": "query",
-                "list": "search",
-                "srsearch": query.strip(),
-                "srlimit": min(50, max_docs),
-                "format": "json",
-            }
-        )
-        data = _http_get_json(f"{endpoint}?{params}")
-        titles = [item["title"] for item in data.get("query", {}).get("search", [])]
+        sroffset = 0
+        while len(titles) < max_docs:
+            page_limit = min(50, max_docs - len(titles))
+            params = urllib.parse.urlencode(
+                {
+                    "action": "query",
+                    "list": "search",
+                    "srsearch": query.strip(),
+                    "srlimit": page_limit,
+                    "sroffset": sroffset,
+                    "format": "json",
+                }
+            )
+            data = _http_get_json(f"{endpoint}?{params}")
+            hits = data.get("query", {}).get("search", [])
+            if not hits:
+                break
+            for item in hits:
+                t = item["title"]
+                if t not in seen_titles:
+                    seen_titles.add(t)
+                    titles.append(t)
+            next_off = data.get("continue", {}).get("sroffset")
+            if next_off is None or len(hits) < page_limit:
+                break
+            sroffset = int(next_off)
     else:
-        params = urllib.parse.urlencode(
-            {
-                "action": "query",
-                "list": "random",
-                "rnnamespace": 0,
-                "rnlimit": min(50, max_docs),
-                "format": "json",
-            }
-        )
-        data = _http_get_json(f"{endpoint}?{params}")
-        titles = [item["title"] for item in data.get("query", {}).get("random", [])]
+        max_rounds = max(1, (max_docs + 19) // 20 + 2)
+        for _ in range(max_rounds):
+            if len(titles) >= max_docs:
+                break
+            # MediaWiki caps anonymous `rnlimit` safely around 20 per request
+            batch_limit = min(20, max_docs - len(titles))
+            params = urllib.parse.urlencode(
+                {
+                    "action": "query",
+                    "list": "random",
+                    "rnnamespace": 0,
+                    "rnlimit": batch_limit,
+                    "format": "json",
+                }
+            )
+            data = _http_get_json(f"{endpoint}?{params}")
+            items = data.get("query", {}).get("random", [])
+            if not items:
+                break
+            for item in items:
+                t = item["title"]
+                if t not in seen_titles:
+                    seen_titles.add(t)
+                    titles.append(t)
 
     # MediaWiki limits full-article `prop=extracts` to 1 page per request; fetch cleanly per title
     for title in titles[:max_docs]:
@@ -484,7 +571,10 @@ class _ReadableTextExtractor(HTMLParser):
         return "\n".join(ln for ln in lines if ln)
 
 
-def _robots_allowed(url: str, cache: dict[str, urllib.robotparser.RobotFileParser | None]) -> bool:
+def _robots_allowed(
+    url: str, cache: dict[str, urllib.robotparser.RobotFileParser | Literal["ALLOW", "DENY"]]
+) -> bool:
+    """Strict RFC 9309 robots.txt check: HTTP 404 allows; 5xx/unreachable fails closed."""
     parsed = urllib.parse.urlparse(url)
     origin = f"{parsed.scheme}://{parsed.netloc}"
     if origin not in cache:
@@ -494,10 +584,22 @@ def _robots_allowed(url: str, cache: dict[str, urllib.robotparser.RobotFileParse
             body = _http_get_bytes(robots_url, timeout=8.0).decode("utf-8", errors="ignore")
             rp.parse(body.splitlines())
             cache[origin] = rp
+        except RuntimeError as exc:
+            # Per RFC 9309: 404 means no robots.txt rules exist; any other error fails closed
+            cause = exc.__cause__
+            if isinstance(cause, urllib.error.HTTPError) and cause.code == 404:
+                cache[origin] = "ALLOW"
+            else:
+                cache[origin] = "DENY"
         except Exception:  # noqa: BLE001
-            cache[origin] = None
-    parser = cache[origin]
-    return True if parser is None else parser.can_fetch(USER_AGENT, url)
+            cache[origin] = "DENY"
+
+    entry = cache[origin]
+    if entry == "ALLOW":
+        return True
+    if entry == "DENY":
+        return False
+    return entry.can_fetch(USER_AGENT, url)
 
 
 def extract_html_text(html: str) -> str:
@@ -510,13 +612,18 @@ def collect_urls(
     urls: list[str],
     respect_robots: bool = True,
     max_docs: int = 50,
+    max_mb: float = 20.0,
 ) -> tuple[list[str], int]:
-    """Fetch public web pages while respecting `robots.txt` and stripping boilerplate."""
+    """Fetch public web pages while strictly respecting `robots.txt` and `max_mb` cap."""
     docs: list[str] = []
     skipped = 0
-    robots_cache: dict[str, urllib.robotparser.RobotFileParser | None] = {}
+    max_bytes = int(max_mb * 1024 * 1024)
+    collected_bytes = 0
+    robots_cache: dict[str, urllib.robotparser.RobotFileParser | Literal["ALLOW", "DENY"]] = {}
 
     for url in urls[:max_docs]:
+        if collected_bytes >= max_bytes:
+            break
         clean_url = url.strip()
         if not clean_url or not clean_url.startswith(("http://", "https://")):
             skipped += 1
@@ -530,6 +637,7 @@ def collect_urls(
             text = extract_html_text(html)
             if text:
                 docs.append(text)
+                collected_bytes += len(text.encode("utf-8"))
             else:
                 skipped += 1
         except (RuntimeError, ValueError, OSError, UnicodeDecodeError):
@@ -593,6 +701,7 @@ def run_collection(
             urls=req.urls,
             respect_robots=req.respect_robots,
             max_docs=req.max_docs,
+            max_mb=req.max_mb,
         )
     else:
         raise ValueError(f"Unsupported source: {req.source}")

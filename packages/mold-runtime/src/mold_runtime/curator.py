@@ -169,9 +169,12 @@ def _shingles(text: str, k: int) -> set[int]:
 
 
 class _MinHashLSH:
-    """Deterministic NumPy MinHash LSH with exact Jaccard verification."""
+    """Deterministic NumPy MinHash LSH with exact Jaccard verification.
 
-    _MERSENNE_PRIME = (1 << 61) - 1
+    Uses 31-bit Mersenne prime (2^31 - 1) so `x * a + b < 2^62` never overflows uint64.
+    """
+
+    _MERSENNE_PRIME = (1 << 31) - 1
 
     def __init__(self, num_perm: int = 64, bands: int = 16, threshold: float = 0.8) -> None:
         if num_perm % bands != 0:
@@ -181,17 +184,16 @@ class _MinHashLSH:
         self.rows = num_perm // bands
         self.threshold = threshold
         rng = np.random.default_rng(42)
-        self._a = rng.integers(1, self._MERSENNE_PRIME - 1, size=num_perm, dtype=np.uint64)
-        self._b = rng.integers(0, self._MERSENNE_PRIME - 1, size=num_perm, dtype=np.uint64)
+        self._a = rng.integers(1, self._MERSENNE_PRIME, size=num_perm, dtype=np.uint64)
+        self._b = rng.integers(0, self._MERSENNE_PRIME, size=num_perm, dtype=np.uint64)
         self._buckets: list[dict[bytes, list[int]]] = [defaultdict(list) for _ in range(bands)]
         self._shingle_store: list[set[int]] = []
 
     def _signature(self, shingle_hashes: set[int]) -> np.ndarray:
-        arr = np.fromiter(shingle_hashes, dtype=np.uint64, count=len(shingle_hashes))
-        # Vectorized universal hashing mod (2^61 - 1)
-        hashed = (arr[:, None] * self._a[None, :] + self._b[None, :]) % np.uint64(
-            self._MERSENNE_PRIME
-        )
+        prime = np.uint64(self._MERSENNE_PRIME)
+        arr = np.fromiter(shingle_hashes, dtype=np.uint64, count=len(shingle_hashes)) % prime
+        # Overflow-free universal hashing: max(arr * a + b) < 2^62 < 2^64
+        hashed = (arr[:, None] * self._a[None, :] + self._b[None, :]) % prime
         return hashed.min(axis=0)
 
     def check_and_insert(self, shingle_hashes: set[int]) -> bool:
