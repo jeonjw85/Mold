@@ -27,6 +27,7 @@ GGUF_VERSION = 3
 GGUF_ALIGNMENT = 32
 
 GGUF_TYPE_UINT32 = 4
+GGUF_TYPE_INT32 = 5
 GGUF_TYPE_FLOAT32 = 6
 GGUF_TYPE_STRING = 8
 GGUF_TYPE_ARRAY = 9
@@ -115,6 +116,25 @@ def _pack_kv_str_array(key: str, items: list[str]) -> bytes:
     return b"".join(parts)
 
 
+def _pack_kv_i32_array(key: str, items: list[int]) -> bytes:
+    header = _pack_gguf_string(key) + struct.pack(
+        "<IIQ", GGUF_TYPE_ARRAY, GGUF_TYPE_INT32, len(items)
+    )
+    return header + struct.pack(f"<{len(items)}i", *items)
+
+
+def _permute_neox_to_ggml_norm(arr: np.ndarray, n_heads: int) -> np.ndarray:
+    """Permute HF half-split (`neox`) Q/K rows into llama.cpp `GGML_ROPE_TYPE_NORM` layout."""
+    head_dim = arr.shape[0] // n_heads
+    if head_dim < 2 or head_dim % 2 != 0:
+        return arr
+    return (
+        arr.reshape(n_heads, 2, head_dim // 2, *arr.shape[1:])
+        .swapaxes(1, 2)
+        .reshape(arr.shape)
+    )
+
+
 def _pad_to_alignment(offset: int, alignment: int = GGUF_ALIGNMENT) -> int:
     rem = offset % alignment
     return 0 if rem == 0 else alignment - rem
@@ -197,13 +217,14 @@ def _quantize_q8_0(arr: np.ndarray) -> bytes:
 
 
 def _extract_tokenizer_gguf_kv(tok_path: Path) -> list[bytes]:
-    """Emit standard `tokenizer.ggml.*` metadata when a fast `tokenizer.json` is present."""
+    """Emit llama.cpp-compatible `tokenizer.ggml.*` metadata (tokens, merges, types, specials)."""
     if not tok_path.is_file():
         return []
     try:
         from tokenizers import Tokenizer
 
         tok = Tokenizer.from_file(str(tok_path))
+        raw_json = json.loads(tok_path.read_text(encoding="utf-8"))
         vocab = tok.get_vocab()
         if not vocab:
             return []
@@ -212,10 +233,32 @@ def _extract_tokenizer_gguf_kv(tok_path: Path) -> list[bytes]:
         for piece, idx in vocab.items():
             if 0 <= idx < size:
                 tokens[idx] = piece
+
+        # Token types: 1 = NORMAL, 3 = CONTROL (special tokens) per llama.cpp GGUF spec
+        token_types = [1] * size
+        for added in raw_json.get("added_tokens", []):
+            if isinstance(added, dict) and added.get("special"):
+                tid = added.get("id")
+                if isinstance(tid, int) and 0 <= tid < size:
+                    token_types[tid] = 3
+
         entries = [
             _pack_kv_str("tokenizer.ggml.model", "gpt2"),
+            _pack_kv_str("tokenizer.ggml.pre", "default"),
             _pack_kv_str_array("tokenizer.ggml.tokens", tokens),
+            _pack_kv_i32_array("tokenizer.ggml.token_type", token_types),
         ]
+
+        raw_merges = raw_json.get("model", {}).get("merges", [])
+        merges: list[str] = []
+        for entry in raw_merges:
+            if isinstance(entry, str):
+                merges.append(entry)
+            elif isinstance(entry, list) and len(entry) == 2:
+                merges.append(f"{entry[0]} {entry[1]}")
+        if merges:
+            entries.append(_pack_kv_str_array("tokenizer.ggml.merges", merges))
+
         for key, candidates in (
             ("tokenizer.ggml.bos_token_id", ("<|bos|>", "<s>", "<|begin_of_text|>")),
             (
@@ -249,6 +292,11 @@ def export_gguf(
 
     spec = ArchitectureSpec.from_json_file(src / "config.json")
     llama_compat = _is_llama_gguf_compatible(spec)
+    first_llama_mixer: AttentionMixer | None = None
+    if llama_compat:
+        blk0 = next(spec.iter_blocks())[2]
+        assert isinstance(blk0.mixer, AttentionMixer)
+        first_llama_mixer = blk0.mixer
 
     tensors: list[tuple[str, tuple[int, ...], int, bytes]] = []
     with safe_open(str(src / "model.safetensors"), framework="numpy") as f:
@@ -267,6 +315,17 @@ def export_gguf(
                     gguf_name = "token_embd.weight"
                 else:
                     gguf_name = _map_mold_tensor_to_llama_gguf(orig_name)
+                # llama.cpp LLM_ARCH_LLAMA uses GGML_ROPE_TYPE_NORM (interleaved):
+                # permute HF half-split (`neox`) Q/K rows into GGML norm order.
+                if (
+                    spec.pos_encoding.rope_style == "neox"
+                    and first_llama_mixer is not None
+                    and arr.ndim == 2
+                ):
+                    if gguf_name.endswith(".attn_q.weight"):
+                        arr = _permute_neox_to_ggml_norm(arr, first_llama_mixer.n_heads)
+                    elif gguf_name.endswith(".attn_k.weight"):
+                        arr = _permute_neox_to_ggml_norm(arr, first_llama_mixer.n_kv_heads)
             else:
                 gguf_name = orig_name
             shape = tuple(int(d) for d in arr.shape)
@@ -381,6 +440,10 @@ def inspect_gguf_header(path: str | Path) -> dict[str, Any]:
             return _read_str()
         if vtype == GGUF_TYPE_UINT32:
             (val,) = struct.unpack_from("<I", raw, pos)
+            pos += 4
+            return val
+        if vtype == GGUF_TYPE_INT32:
+            (val,) = struct.unpack_from("<i", raw, pos)
             pos += 4
             return val
         if vtype == GGUF_TYPE_FLOAT32:
