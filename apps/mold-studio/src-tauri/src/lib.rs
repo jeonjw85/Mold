@@ -8,10 +8,14 @@ use std::time::Duration;
 
 #[cfg(unix)]
 use std::os::unix::process::CommandExt;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 
 use tauri::{Manager, RunEvent};
 
 const BACKEND_ADDR: &str = "127.0.0.1:8420";
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 struct BackendState {
     child: Mutex<Option<Child>>,
@@ -58,9 +62,19 @@ fn candidate_binaries(name: &str) -> Vec<PathBuf> {
 
     let mut out = vec![PathBuf::from(&bin_name)];
     #[cfg(windows)]
-    if let Ok(profile) = env::var("USERPROFILE") {
-        out.push(PathBuf::from(&profile).join(".local\\bin").join(&bin_name));
-        out.push(PathBuf::from(&profile).join(".cargo\\bin").join(&bin_name));
+    {
+        if let Ok(profile) = env::var("USERPROFILE") {
+            out.push(PathBuf::from(&profile).join(".local").join("bin").join(&bin_name));
+            out.push(PathBuf::from(&profile).join(".cargo").join("bin").join(&bin_name));
+        }
+        if let Ok(appdata) = env::var("APPDATA") {
+            out.push(
+                PathBuf::from(&appdata)
+                    .join("Python")
+                    .join("Scripts")
+                    .join(&bin_name),
+            );
+        }
     }
     #[cfg(not(windows))]
     {
@@ -82,6 +96,11 @@ fn try_spawn(bin: &PathBuf, args: &[&str]) -> Option<Child> {
     // Place backend in its own process group so exit kills descendant python/uvicorn workers too
     #[cfg(unix)]
     cmd.process_group(0);
+    // Avoid flashing console windows when spawning uv/mold from the GUI app on Windows.
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
     cmd.spawn().ok()
 }
 

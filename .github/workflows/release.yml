@@ -91,9 +91,58 @@ jobs:
           path: release-assets/*
           if-no-files-found: error
 
+  desktop-windows:
+    name: Build Windows desktop installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/mold-studio/pnpm-lock.yaml
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/mold-studio/src-tauri
+
+      - name: Install frontend dependencies
+        working-directory: apps/mold-studio
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Tauri app (NSIS)
+        working-directory: apps/mold-studio
+        run: pnpm tauri:build --bundles nsis
+
+      - name: Package Windows installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          $installer = Get-ChildItem "apps/mold-studio/src-tauri/target/release/bundle/nsis/*.exe" | Select-Object -First 1
+          if (-not $installer) {
+            throw "No NSIS installer found in bundle/nsis"
+          }
+          Copy-Item $installer.FullName "release-assets/Mold.Studio_${version}_x64-setup.exe"
+          Get-ChildItem release-assets
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows
+          path: release-assets/*
+          if-no-files-found: error
+
   publish:
     name: Publish GitHub Release
-    needs: [python-dist, desktop-macos]
+    needs: [python-dist, desktop-macos, desktop-windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

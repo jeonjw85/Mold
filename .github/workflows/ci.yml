@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15]
+        os: [ubuntu-latest, macos-15, windows-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -57,8 +57,12 @@ jobs:
           pnpm build
 
   tauri-desktop-check:
-    name: Tauri v2 Desktop Shell (cargo check)
-    runs-on: macos-15
+    name: Tauri v2 Desktop Shell (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-latest]
     steps:
       - uses: actions/checkout@v4
 
