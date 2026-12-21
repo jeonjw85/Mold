@@ -163,7 +163,7 @@ class CollectRequest(BaseModel):
     respect_robots: bool = True
     # Shared limits & curation
     max_docs: int = Field(default=50, ge=1, le=50000)
-    max_mb: float = Field(default=20.0, gt=0.0, le=2048.0)
+    max_mb: float = Field(default=200.0, gt=0.0, le=2048.0)
     run_curator: bool = True
     curator_config: CuratorConfig = Field(default_factory=CuratorConfig)
 

@@ -1013,7 +1013,7 @@ def collect_cmd(
     ] = None,
     url: Annotated[list[str] | None, typer.Option("--url", help="Public URL(s) to collect")] = None,
     max_docs: Annotated[int, typer.Option("--max-docs")] = 100,
-    max_mb: Annotated[float, typer.Option("--max-mb")] = 20.0,
+    max_mb: Annotated[float, typer.Option("--max-mb")] = 200.0,
     curate: Annotated[bool, typer.Option("--curate/--no-curate")] = True,
 ) -> None:
     """Automatically collect & curate training corpora from HF, Wikipedia, arXiv, Git, or URLs."""
