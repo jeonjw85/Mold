@@ -165,6 +165,7 @@ from typing import Any
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint as grad_checkpoint
 
 MODEL_CONFIG: dict[str, Any] = {rendered_config}
 '''
@@ -664,7 +665,12 @@ class MoldLLM(nn.Module):
         if self.config["tie_word_embeddings"]:
             self.lm_head.weight = self.tok_emb.weight
 
+        self.gradient_checkpointing: bool = False
         self._init_weights()
+
+    def enable_gradient_checkpointing(self, enabled: bool = True) -> None:
+        """Toggle per-block activation checkpointing to cut training VRAM ~60-75%."""
+        self.gradient_checkpointing = bool(enabled)
 
     def _init_weights(self) -> None:
         std: float = self.config["init"]["std"]
@@ -699,7 +705,10 @@ class MoldLLM(nn.Module):
 
         total_aux: torch.Tensor | None = None
         for block in self.blocks:
-            x, aux = block(x)
+            if self.gradient_checkpointing and self.training:
+                x, aux = grad_checkpoint(block, x, use_reentrant=False)
+            else:
+                x, aux = block(x)
             if aux is not None:
                 total_aux = aux if total_aux is None else total_aux + aux
 

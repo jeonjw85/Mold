@@ -580,6 +580,139 @@ def tokenizer_inspect_cmd(
     )
 
 
+@app.command("shard")
+@_cli_guard
+def shard_cmd(
+    corpus: Annotated[
+        list[Path], typer.Option("--corpus", "-c", help="Input .txt/.jsonl corpus files")
+    ],
+    tokenizer_path: Annotated[
+        Path, typer.Option("--tokenizer", "-t", help="Path to tokenizer.json or directory")
+    ],
+    out: Annotated[Path, typer.Option("--out", "-o", help="Output shard directory")] = Path(
+        "./shards"
+    ),
+    shard_size: Annotated[
+        int, typer.Option("--shard-size", help="Max tokens per .bin shard (streaming)")
+    ] = 100_000_000,
+    val_ratio: Annotated[float, typer.Option("--val-ratio")] = 0.05,
+) -> None:
+    """Stream-tokenize large corpora into multi-shard uint16/uint32 memmap `.bin` files."""
+    from mold_runtime import build_memmap_shards, iter_corpus_texts, load_tokenizer
+
+    tok = load_tokenizer(tokenizer_path)
+    manifest = build_memmap_shards(
+        iter_corpus_texts(corpus),
+        tok,
+        out,
+        val_ratio=val_ratio,
+        shard_size_tokens=shard_size,
+    )
+    console.print(
+        Panel.fit(
+            f"[bold green]Shards Built ({manifest.dtype})[/bold green]\n"
+            f"  Documents:    {manifest.num_documents:,}\n"
+            f"  Tokens:       {manifest.total_tokens:,} "
+            f"(train={manifest.train_tokens:,}, val={manifest.val_tokens:,})\n"
+            f"  Shard files:  {len(manifest.resolved_train_shards())} train / "
+            f"{len(manifest.resolved_val_shards())} val\n"
+            f"  Manifest:     {out / 'manifest.json'}",
+            title="Mold Streaming Sharder",
+        )
+    )
+
+
+@app.command("train")
+@_cli_guard
+def train_cmd(
+    target: Annotated[
+        str, typer.Argument(help="Path to arch.json, mold.yaml, directory, or preset name")
+    ],
+    shards: Annotated[Path, typer.Option("--shards", help="Prebuilt shard directory")],
+    tokenizer_path: Annotated[
+        Path, typer.Option("--tokenizer", "-t", help="Path to tokenizer.json or directory")
+    ],
+    out: Annotated[Path, typer.Option("--out", "-o", help="Run output directory")] = Path(
+        "./runs/train"
+    ),
+    steps: Annotated[int, typer.Option("--steps", "-s")] = 200,
+    seq_len: Annotated[int, typer.Option("--seq-len", "-L")] = 512,
+    batch_size: Annotated[int, typer.Option("--batch-size", "-B")] = 4,
+    grad_accum: Annotated[int, typer.Option("--grad-accum", "-g")] = 1,
+    lr: Annotated[float, typer.Option("--lr")] = 3e-4,
+    schedule: Annotated[Literal["wsd", "cosine", "constant"], typer.Option("--schedule")] = "wsd",
+    precision: Annotated[
+        Literal["auto", "bf16", "fp16", "fp32"], typer.Option("--precision")
+    ] = "auto",
+    ckpt: Annotated[Literal["none", "full"], typer.Option("--ckpt")] = "none",
+    compile_model: Annotated[bool, typer.Option("--compile/--no-compile")] = False,
+    distributed: Annotated[
+        Literal["auto", "none", "ddp", "fsdp"], typer.Option("--distributed")
+    ] = "auto",
+    device: Annotated[Literal["auto", "cuda", "mps", "cpu"], typer.Option("--device")] = "auto",
+    backend: Annotated[
+        Literal["pytorch_local", "mlx_local"], typer.Option("--backend", "-b")
+    ] = "pytorch_local",
+    resume_from: Annotated[
+        Path | None, typer.Option("--resume", help="Resume from checkpoint directory")
+    ] = None,
+) -> None:
+    """Train directly on prebuilt shards (supports `torchrun` DDP / FSDP2 multi-GPU clusters)."""
+    from mold_runtime import PretrainRunConfig, TrainStepEvent, run_mlx_pretrain, run_pretrain
+
+    spec = _load_spec(target)
+    cfg = PretrainRunConfig(
+        run_name=spec.name,
+        output_dir=str(out),
+        max_steps=steps,
+        seq_len=seq_len,
+        micro_batch_size=batch_size,
+        grad_accum_steps=grad_accum,
+        lr=lr,
+        lr_schedule=schedule,
+        precision=precision,
+        activation_checkpointing=ckpt,
+        compile_model=compile_model,
+        distributed=distributed,
+        device=device,
+        eval_interval=max(1, steps // 4),
+        checkpoint_interval=max(1, steps // 2),
+    )
+
+    def _on_step(ev: TrainStepEvent) -> None:
+        if ev.step == 1 or ev.step % max(1, steps // 8) == 0 or ev.step == ev.max_steps:
+            val_part = f" | val={ev.val_loss:.4f}" if ev.val_loss is not None else ""
+            console.print(
+                f"  step {ev.step:>4}/{ev.max_steps} | loss={ev.train_loss:.4f}{val_part} | "
+                f"lr={ev.lr:.2e} | grad={ev.grad_norm:.2f} | {ev.tokens_per_sec:,.0f} tok/s"
+            )
+
+    if backend == "mlx_local":
+        res = run_mlx_pretrain(
+            spec=spec, shard_dir=shards, tokenizer_path_or_dir=tokenizer_path,
+            config=cfg, on_step=_on_step,
+        )
+    else:
+        res = run_pretrain(
+            spec=spec, shard_dir=shards, tokenizer_path_or_dir=tokenizer_path,
+            config=cfg, resume_from=resume_from, on_step=_on_step,
+        )
+
+    if res.metrics:
+        console.print(
+            Panel.fit(
+                f"[bold green]Training Complete[/bold green] ({res.elapsed_sec:.1f}s on "
+                f"[cyan]{res.device}[/cyan], {res.precision}, "
+                f"{res.distributed_strategy} x{res.world_size})\n"
+                f"  Params:     {res.total_params:,}\n"
+                f"  Tokens:     {res.tokens_seen:,}\n"
+                f"  Final Loss: train={res.final_train_loss:.4f}, val={res.final_val_loss}\n"
+                f"  Checkpoint: {res.checkpoint_dir}",
+                title="Mold Train Summary",
+            )
+        )
+
+
 @app.command("build")
 @_cli_guard
 def build_cmd(
@@ -594,11 +727,20 @@ def build_cmd(
         typer.Option("--corpus", "-c", help="Input .txt/.jsonl files (defaults to sample corpus)"),
     ] = None,
     vocab_size: Annotated[int | None, typer.Option("--vocab-size")] = None,
+    shard_size: Annotated[
+        int, typer.Option("--shard-size", help="Max tokens per streaming shard")
+    ] = 100_000_000,
     steps: Annotated[int, typer.Option("--steps", "-s")] = 40,
     seq_len: Annotated[int, typer.Option("--seq-len", "-L")] = 128,
     batch_size: Annotated[int, typer.Option("--batch-size", "-B")] = 4,
+    grad_accum: Annotated[int, typer.Option("--grad-accum", "-g")] = 1,
     lr: Annotated[float, typer.Option("--lr")] = 1e-3,
     schedule: Annotated[Literal["wsd", "cosine", "constant"], typer.Option("--schedule")] = "wsd",
+    precision: Annotated[
+        Literal["auto", "bf16", "fp16", "fp32"], typer.Option("--precision")
+    ] = "auto",
+    ckpt: Annotated[Literal["none", "full"], typer.Option("--ckpt")] = "none",
+    compile_model: Annotated[bool, typer.Option("--compile/--no-compile")] = False,
     device: Annotated[Literal["auto", "cuda", "mps", "cpu"], typer.Option("--device")] = "auto",
     backend: Annotated[
         Literal["pytorch_local", "mlx_local"], typer.Option("--backend", "-b")
@@ -614,8 +756,12 @@ def build_cmd(
         max_steps=steps,
         seq_len=seq_len,
         micro_batch_size=batch_size,
+        grad_accum_steps=grad_accum,
         lr=lr,
         lr_schedule=schedule,
+        precision=precision,
+        activation_checkpointing=ckpt,
+        compile_model=compile_model,
         device=device,
         eval_interval=max(1, steps // 4),
         checkpoint_interval=max(1, steps // 2),
@@ -639,6 +785,7 @@ def build_cmd(
         train_config=cfg,
         backend=backend,
         export_gguf_dtype=None if gguf == "none" else gguf,
+        shard_size_tokens=shard_size,
         on_step=_on_step,
     )
 
