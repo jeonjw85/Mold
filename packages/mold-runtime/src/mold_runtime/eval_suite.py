@@ -17,7 +17,11 @@ from safetensors.torch import load_model
 from mold_core.ir import ArchitectureSpec
 from mold_runtime.data import SAMPLE_CORPUS_DOCS
 from mold_runtime.tokenizer import load_tokenizer
-from mold_runtime.train import instantiate_model_from_spec, resolve_device
+from mold_runtime.train import (
+    instantiate_model_from_spec,
+    release_device_memory,
+    resolve_device,
+)
 
 
 class McqItem(BaseModel):
@@ -133,86 +137,90 @@ def evaluate_checkpoint(
     model = model.to(device)
     model.eval()
 
-    texts = eval_texts or SAMPLE_CORPUS_DOCS
-    total_nll = 0.0
-    total_tokens = 0
-    total_bytes = 0
+    try:
+        texts = eval_texts or SAMPLE_CORPUS_DOCS
+        total_nll = 0.0
+        total_tokens = 0
+        total_bytes = 0
 
-    for doc in texts:
-        ids = tokenizer.encode(doc).ids[: spec.max_seq_len]
-        if len(ids) < 2:
-            continue
-        x = torch.tensor([ids[:-1]], dtype=torch.long, device=device)
-        y = torch.tensor([ids[1:]], dtype=torch.long, device=device)
-        logits, _ = model(x)
-        nll = F.cross_entropy(logits.view(-1, logits.size(-1)), y.view(-1), reduction="sum")
-        total_nll += float(nll.item())
-        total_tokens += len(ids) - 1
-        # Count UTF-8 bytes strictly for the exact predicted target tokens `ids[1:]`
-        scored_text = tokenizer.decode(ids[1:], skip_special_tokens=False)
-        total_bytes += max(1, len(scored_text.encode("utf-8")))
-
-    ce_loss = total_nll / max(1, total_tokens)
-    if not math.isfinite(ce_loss):
-        raise RuntimeError(
-            "Evaluation produced non-finite cross-entropy loss (NaN/Inf). "
-            "Check checkpoint weights."
-        )
-    perplexity = math.exp(min(ce_loss, 50.0))
-    bits_per_byte = (total_nll / math.log(2.0)) / max(1, total_bytes)
-
-    # Zero-shot length-normalized log-likelihood MCQ evaluation (lm-eval standard)
-    items = mcq_items or DEFAULT_MCQ_BENCHMARK
-    mcq_results: list[McqItemResult] = []
-    correct_count = 0
-
-    for item in items:
-        if item.answer_idx >= len(item.choices):
-            raise ValueError(
-                f"MCQ item '{item.id}' answer_idx={item.answer_idx} "
-                f"out of range for {len(item.choices)} choices."
-            )
-        p_ids = tokenizer.encode(item.prompt).ids
-        scores: list[float] = []
-        for choice in item.choices:
-            c_ids = tokenizer.encode(choice).ids
-            if not c_ids:
-                scores.append(-1e9)
+        for doc in texts:
+            ids = tokenizer.encode(doc).ids[: spec.max_seq_len]
+            if len(ids) < 2:
                 continue
-            # Left-truncate long prompts so candidate choice tokens always fit inside max_seq_len
-            max_prompt_len = max(0, spec.max_seq_len - len(c_ids))
-            p_kept = p_ids[-max_prompt_len:] if max_prompt_len > 0 else []
-            full = (p_kept + c_ids)[: spec.max_seq_len]
-            if len(full) < 2:
-                scores.append(-1e9)
-                continue
-            start = max(0, len(p_kept) - 1)
-            if start >= len(full) - 1:
-                scores.append(-1e9)
-                continue
-            x = torch.tensor([full[:-1]], dtype=torch.long, device=device)
-            y = torch.tensor([full[1:]], dtype=torch.long, device=device)
+            x = torch.tensor([ids[:-1]], dtype=torch.long, device=device)
+            y = torch.tensor([ids[1:]], dtype=torch.long, device=device)
             logits, _ = model(x)
-            lp = F.log_softmax(logits.float(), dim=-1)
-            tok_lp = lp.gather(-1, y.unsqueeze(-1)).squeeze(-1)[0]
-            comp_lp = tok_lp[start:]
-            # Length-normalized mean log-likelihood strictly over completion tokens
-            score = float(comp_lp.mean().item())
-            scores.append(round(score, 4))
+            nll = F.cross_entropy(logits.view(-1, logits.size(-1)), y.view(-1), reduction="sum")
+            total_nll += float(nll.item())
+            total_tokens += len(ids) - 1
+            # Count UTF-8 bytes strictly for the exact predicted target tokens `ids[1:]`
+            scored_text = tokenizer.decode(ids[1:], skip_special_tokens=False)
+            total_bytes += max(1, len(scored_text.encode("utf-8")))
 
-        pred = max(range(len(scores)), key=lambda i: scores[i])
-        is_correct = pred == item.answer_idx
-        if is_correct:
-            correct_count += 1
-        mcq_results.append(
-            McqItemResult(
-                id=item.id,
-                predicted_idx=pred,
-                answer_idx=item.answer_idx,
-                correct=is_correct,
-                choice_scores=scores,
+        ce_loss = total_nll / max(1, total_tokens)
+        if not math.isfinite(ce_loss):
+            raise RuntimeError(
+                "Evaluation produced non-finite cross-entropy loss (NaN/Inf). "
+                "Check checkpoint weights."
             )
-        )
+        perplexity = math.exp(min(ce_loss, 50.0))
+        bits_per_byte = (total_nll / math.log(2.0)) / max(1, total_bytes)
+
+        # Zero-shot length-normalized log-likelihood MCQ evaluation (lm-eval standard)
+        items = mcq_items or DEFAULT_MCQ_BENCHMARK
+        mcq_results: list[McqItemResult] = []
+        correct_count = 0
+
+        for item in items:
+            if item.answer_idx >= len(item.choices):
+                raise ValueError(
+                    f"MCQ item '{item.id}' answer_idx={item.answer_idx} "
+                    f"out of range for {len(item.choices)} choices."
+                )
+            p_ids = tokenizer.encode(item.prompt).ids
+            scores: list[float] = []
+            for choice in item.choices:
+                c_ids = tokenizer.encode(choice).ids
+                if not c_ids:
+                    scores.append(-1e9)
+                    continue
+                # Left-truncate long prompts so candidate tokens fit in max_seq_len
+                max_prompt_len = max(0, spec.max_seq_len - len(c_ids))
+                p_kept = p_ids[-max_prompt_len:] if max_prompt_len > 0 else []
+                full = (p_kept + c_ids)[: spec.max_seq_len]
+                if len(full) < 2:
+                    scores.append(-1e9)
+                    continue
+                start = max(0, len(p_kept) - 1)
+                if start >= len(full) - 1:
+                    scores.append(-1e9)
+                    continue
+                x = torch.tensor([full[:-1]], dtype=torch.long, device=device)
+                y = torch.tensor([full[1:]], dtype=torch.long, device=device)
+                logits, _ = model(x)
+                lp = F.log_softmax(logits.float(), dim=-1)
+                tok_lp = lp.gather(-1, y.unsqueeze(-1)).squeeze(-1)[0]
+                comp_lp = tok_lp[start:]
+                # Length-normalized mean log-likelihood strictly over completion tokens
+                score = float(comp_lp.mean().item())
+                scores.append(round(score, 4))
+
+            pred = max(range(len(scores)), key=lambda i: scores[i])
+            is_correct = pred == item.answer_idx
+            if is_correct:
+                correct_count += 1
+            mcq_results.append(
+                McqItemResult(
+                    id=item.id,
+                    predicted_idx=pred,
+                    answer_idx=item.answer_idx,
+                    correct=is_correct,
+                    choice_scores=scores,
+                )
+            )
+    finally:
+        del model
+        release_device_memory()
 
     accuracy = correct_count / max(1, len(items))
     return EvalReport(

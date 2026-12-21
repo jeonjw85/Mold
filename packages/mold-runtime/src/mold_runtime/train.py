@@ -6,6 +6,7 @@ zero architectural drift between static analysis, generated code, and training.
 
 from __future__ import annotations
 
+import gc
 import json
 import math
 import threading
@@ -77,6 +78,17 @@ class TrainRunResult(BaseModel):
     elapsed_sec: float
     stopped_early: bool = False
     metrics: list[TrainStepEvent] = Field(default_factory=list)
+
+
+def release_device_memory() -> None:
+    """Reclaim Python objects and release cached CUDA/Apple MPS memory pools."""
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    if getattr(torch.backends, "mps", None) is not None and torch.backends.mps.is_available():
+        mps_mod = getattr(torch, "mps", None)
+        if mps_mod is not None and hasattr(mps_mod, "empty_cache"):
+            mps_mod.empty_cache()
 
 
 def resolve_device(requested: Literal["auto", "cuda", "mps", "cpu"]) -> torch.device:

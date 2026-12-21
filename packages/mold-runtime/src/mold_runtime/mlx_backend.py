@@ -131,7 +131,13 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
         return (slopes_arr * rel[None, :, :] + causal[None, :, :]).astype(dtype)[None, :, :, :]
 
     class MLXAttention(nn.Module):
-        def __init__(self, d_model: int, cfg: AttentionMixer, pos_cfg: PosEncodingConfig) -> None:
+        def __init__(
+            self,
+            d_model: int,
+            cfg: AttentionMixer,
+            pos_cfg: PosEncodingConfig,
+            norm_eps: float = 1e-5,
+        ) -> None:
             super().__init__()
             self.n_heads = cfg.n_heads
             self.n_kv_heads = cfg.n_kv_heads
@@ -142,7 +148,6 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
             self.rope_theta = pos_cfg.rope_theta
             self.yarn_scale = pos_cfg.yarn_scale
             self.rope_style = pos_cfg.rope_style
-            self.attn_drop = nn.Dropout(cfg.dropout) if cfg.dropout > 0.0 else None
             self.qk_norm = cfg.qk_norm
             self.dropout_p = cfg.dropout
             self.attn_drop = nn.Dropout(cfg.dropout) if cfg.dropout > 0.0 else None
@@ -154,8 +159,8 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
             self.v_proj = nn.Linear(d_model, kv_dim, bias=cfg.bias)
             self.o_proj = nn.Linear(q_dim, d_model, bias=cfg.bias)
             if self.qk_norm:
-                self.q_norm = nn.RMSNorm(self.head_dim, eps=1e-5)
-                self.k_norm = nn.RMSNorm(self.head_dim, eps=1e-5)
+                self.q_norm = nn.RMSNorm(self.head_dim, eps=norm_eps)
+                self.k_norm = nn.RMSNorm(self.head_dim, eps=norm_eps)
 
         def __call__(self, x: Any) -> Any:
             bsz, seq_len, _ = x.shape
@@ -211,7 +216,13 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
             return self.o_proj(y)
 
     class MLXMLA(nn.Module):
-        def __init__(self, d_model: int, cfg: MlaMixer, pos_cfg: PosEncodingConfig) -> None:
+        def __init__(
+            self,
+            d_model: int,
+            cfg: MlaMixer,
+            pos_cfg: PosEncodingConfig,
+            norm_eps: float = 1e-5,
+        ) -> None:
             super().__init__()
             self.n_heads = cfg.n_heads
             self.kv_lora_rank = cfg.kv_lora_rank
@@ -230,7 +241,7 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
                 self.q_proj = nn.Linear(d_model, self.n_heads * self.qk_head_dim, bias=cfg.bias)
             else:
                 self.q_a_proj = nn.Linear(d_model, self.q_lora_rank, bias=cfg.bias)
-                self.q_a_norm = nn.RMSNorm(self.q_lora_rank, eps=1e-5)
+                self.q_a_norm = nn.RMSNorm(self.q_lora_rank, eps=norm_eps)
                 self.q_b_proj = nn.Linear(
                     self.q_lora_rank, self.n_heads * self.qk_head_dim, bias=False
                 )
@@ -238,7 +249,7 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
             self.kv_a_proj_with_mqa = nn.Linear(
                 d_model, self.kv_lora_rank + self.qk_rope_head_dim, bias=cfg.bias
             )
-            self.kv_a_norm = nn.RMSNorm(self.kv_lora_rank, eps=1e-5)
+            self.kv_a_norm = nn.RMSNorm(self.kv_lora_rank, eps=norm_eps)
             self.kv_b_proj = nn.Linear(
                 self.kv_lora_rank,
                 self.n_heads * (self.qk_nope_head_dim + self.v_head_dim),
@@ -414,9 +425,9 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
             self.norm1 = make_norm(block.norm, d_model)
             self.norm2 = make_norm(block.norm, d_model)
             if isinstance(block.mixer, AttentionMixer):
-                self.mixer: Any = MLXAttention(d_model, block.mixer, pos_cfg)
+                self.mixer: Any = MLXAttention(d_model, block.mixer, pos_cfg, block.norm.eps)
             elif isinstance(block.mixer, MlaMixer):
-                self.mixer = MLXMLA(d_model, block.mixer, pos_cfg)
+                self.mixer = MLXMLA(d_model, block.mixer, pos_cfg, block.norm.eps)
             else:
                 self.mixer = MLXSelectiveSSM(d_model, block.mixer)
 

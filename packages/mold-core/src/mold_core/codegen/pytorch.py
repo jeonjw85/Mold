@@ -278,7 +278,13 @@ def build_alibi_bias(
         sections.append(
             '''
 class CausalSelfAttention(nn.Module):
-    def __init__(self, d_model: int, cfg: dict[str, Any], pos_cfg: dict[str, Any]) -> None:
+    def __init__(
+        self,
+        d_model: int,
+        cfg: dict[str, Any],
+        pos_cfg: dict[str, Any],
+        norm_eps: float = 1e-5,
+    ) -> None:
         super().__init__()
         self.n_heads: int = cfg["n_heads"]
         self.n_kv_heads: int = cfg["n_kv_heads"]
@@ -302,8 +308,8 @@ class CausalSelfAttention(nn.Module):
 
         self.qk_norm: bool = cfg["qk_norm"]
         if self.qk_norm:
-            self.q_norm = RMSNorm(self.head_dim)
-            self.k_norm = RMSNorm(self.head_dim)
+            self.q_norm = RMSNorm(self.head_dim, eps=norm_eps)
+            self.k_norm = RMSNorm(self.head_dim, eps=norm_eps)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         bsz, seq_len, _ = x.shape
@@ -354,7 +360,13 @@ class CausalSelfAttention(nn.Module):
 class MultiHeadLatentAttention(nn.Module):
     """DeepSeek-V2/V3 Multi-Head Latent Attention with compressed KV latent & decoupled RoPE."""
 
-    def __init__(self, d_model: int, cfg: dict[str, Any], pos_cfg: dict[str, Any]) -> None:
+    def __init__(
+        self,
+        d_model: int,
+        cfg: dict[str, Any],
+        pos_cfg: dict[str, Any],
+        norm_eps: float = 1e-5,
+    ) -> None:
         super().__init__()
         self.n_heads: int = cfg["n_heads"]
         self.kv_lora_rank: int = cfg["kv_lora_rank"]
@@ -373,13 +385,13 @@ class MultiHeadLatentAttention(nn.Module):
             self.q_proj = nn.Linear(d_model, self.n_heads * self.qk_head_dim, bias=bias)
         else:
             self.q_a_proj = nn.Linear(d_model, self.q_lora_rank, bias=bias)
-            self.q_a_norm = RMSNorm(self.q_lora_rank)
+            self.q_a_norm = RMSNorm(self.q_lora_rank, eps=norm_eps)
             self.q_b_proj = nn.Linear(self.q_lora_rank, self.n_heads * self.qk_head_dim, bias=False)
 
         self.kv_a_proj_with_mqa = nn.Linear(
             d_model, self.kv_lora_rank + self.qk_rope_head_dim, bias=bias
         )
-        self.kv_a_norm = RMSNorm(self.kv_lora_rank)
+        self.kv_a_norm = RMSNorm(self.kv_lora_rank, eps=norm_eps)
         self.kv_b_proj = nn.Linear(
             self.kv_lora_rank,
             self.n_heads * (self.qk_nope_head_dim + self.v_head_dim),
@@ -588,11 +600,12 @@ class TransformerBlock(nn.Module):
         self.norm1 = build_norm(layer_cfg["norm"], d_model)
         self.norm2 = build_norm(layer_cfg["norm"], d_model)
 
+        norm_eps: float = float(layer_cfg["norm"]["eps"])
         mixer_cfg = layer_cfg["mixer"]
         if mixer_cfg["type"] == "attention":
-            self.mixer: nn.Module = CausalSelfAttention(d_model, mixer_cfg, pos_cfg)
+            self.mixer: nn.Module = CausalSelfAttention(d_model, mixer_cfg, pos_cfg, norm_eps)
         elif mixer_cfg["type"] == "mla":
-            self.mixer = MultiHeadLatentAttention(d_model, mixer_cfg, pos_cfg)
+            self.mixer = MultiHeadLatentAttention(d_model, mixer_cfg, pos_cfg, norm_eps)
         else:
             self.mixer = SelectiveSSM(d_model, mixer_cfg)
 

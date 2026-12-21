@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -24,7 +25,11 @@ from tokenizers import Tokenizer
 from mold_core.ir import ArchitectureSpec
 from mold_runtime.lora import LoraConfig, LoraSummary, inject_lora, merge_lora, save_lora_adapter
 from mold_runtime.tokenizer import EOS_TOKEN, load_tokenizer
-from mold_runtime.train import instantiate_model_from_spec, resolve_device
+from mold_runtime.train import (
+    instantiate_model_from_spec,
+    release_device_memory,
+    resolve_device,
+)
 
 
 class SftExample(BaseModel):
@@ -185,6 +190,7 @@ def run_sft(
     lr: float = 5e-4,
     lora: LoraConfig | None = None,
     device_pref: Literal["auto", "cuda", "mps", "cpu"] = "auto",
+    stop_event: threading.Event | None = None,
 ) -> PostTrainResult:
     """Run prompt-masked Supervised Fine-Tuning (SFT) with optional LoRA."""
     t0 = time.perf_counter()
@@ -200,48 +206,62 @@ def run_sft(
         raise ValueError("No trainable parameters found. Check LoRA target_modules.")
     optimizer = torch.optim.AdamW(trainable, lr=lr, weight_decay=0.01)
 
-    model.train()
     metrics: list[PostTrainStepMetric] = []
-    for step in range(1, max_steps + 1):
-        ex = data[(step - 1) % len(data)]
-        p_ids = tokenizer.encode(ex.prompt).ids
-        r_ids = tokenizer.encode(ex.response).ids + ([eos_id] if eos_id is not None else [])
-        if not r_ids:
-            continue
-        full = (p_ids + r_ids)[: spec.max_seq_len]
-        if len(full) < 2:
-            continue
-        # Mask prompt tokens with -100; skip if prompt filled max_seq_len (0 response tokens left)
-        mask_until = max(0, len(p_ids) - 1)
-        if mask_until >= len(full) - 1:
-            continue
+    try:
+        model.train()
+        for step in range(1, max_steps + 1):
+            if stop_event is not None and stop_event.is_set():
+                break
+            ex = data[(step - 1) % len(data)]
+            p_ids = tokenizer.encode(ex.prompt).ids
+            r_ids = tokenizer.encode(ex.response).ids + ([eos_id] if eos_id is not None else [])
+            if not r_ids:
+                continue
+            full = (p_ids + r_ids)[: spec.max_seq_len]
+            if len(full) < 2:
+                continue
+            # Mask prompt tokens with -100; skip if prompt filled max_seq_len (0 response tokens)
+            mask_until = max(0, len(p_ids) - 1)
+            if mask_until >= len(full) - 1:
+                continue
 
-        x = torch.tensor([full[:-1]], dtype=torch.long, device=device)
-        y = torch.tensor([full[1:]], dtype=torch.long, device=device)
-        if mask_until > 0:
-            y[:, :mask_until] = -100
+            x = torch.tensor([full[:-1]], dtype=torch.long, device=device)
+            y = torch.tensor([full[1:]], dtype=torch.long, device=device)
+            if mask_until > 0:
+                y[:, :mask_until] = -100
 
-        optimizer.zero_grad(set_to_none=True)
-        logits, _ = model(x)
-        loss = F.cross_entropy(
-            logits.view(-1, logits.size(-1)), y.view(-1), ignore_index=-100
-        )
-        loss_val = float(loss.item())
-        if not math.isfinite(loss_val):
-            raise RuntimeError(
-                f"SFT diverged at step {step}: non-finite loss ({loss_val}). "
-                "Try lowering learning rate."
+            optimizer.zero_grad(set_to_none=True)
+            logits, _ = model(x)
+            loss = F.cross_entropy(
+                logits.view(-1, logits.size(-1)), y.view(-1), ignore_index=-100
             )
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(trainable, 1.0)
-        optimizer.step()
+            loss_val = float(loss.item())
+            if not math.isfinite(loss_val):
+                raise RuntimeError(
+                    f"SFT diverged at step {step}: non-finite loss ({loss_val}). "
+                    "Try lowering learning rate."
+                )
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+            optimizer.step()
 
-        metrics.append(PostTrainStepMetric(step=step, loss=round(loss_val, 5)))
+            metrics.append(PostTrainStepMetric(step=step, loss=round(loss_val, 5)))
 
-    final_loss = metrics[-1].loss if metrics else 0.0
-    saved_ckpt, adapter_dir = _save_posttrained_checkpoint(
-        Path(output_dir), model, spec, model_py, tok_path, lora, "sft", max_steps, final_loss
-    )
+        final_loss = metrics[-1].loss if metrics else 0.0
+        saved_ckpt, adapter_dir = _save_posttrained_checkpoint(
+            Path(output_dir),
+            model,
+            spec,
+            model_py,
+            tok_path,
+            lora,
+            "sft",
+            len(metrics),
+            final_loss,
+        )
+    finally:
+        del optimizer, model
+        release_device_memory()
     return PostTrainResult(
         method="sft",
         checkpoint_dir=str(saved_ckpt.resolve()),
@@ -266,6 +286,7 @@ def run_dpo(
     lr: float = 2e-4,
     lora: LoraConfig | None = None,
     device_pref: Literal["auto", "cuda", "mps", "cpu"] = "auto",
+    stop_event: threading.Event | None = None,
 ) -> PostTrainResult:
     """Run Direct Preference Optimization (DPO) against a frozen reference policy."""
     t0 = time.perf_counter()
@@ -285,58 +306,74 @@ def run_dpo(
         raise ValueError("No trainable parameters found. Check LoRA target_modules.")
     optimizer = torch.optim.AdamW(trainable, lr=lr, weight_decay=0.01)
 
-    # Keep policy in eval() mode during DPO so dropout matches frozen ref_model deterministically
-    model.eval()
     metrics: list[PostTrainStepMetric] = []
-    for step in range(1, max_steps + 1):
-        ex = data[(step - 1) % len(data)]
-        p_ids = tokenizer.encode(ex.prompt).ids
-        c_ids = tokenizer.encode(ex.chosen).ids + ([eos_id] if eos_id is not None else [])
-        r_ids = tokenizer.encode(ex.rejected).ids + ([eos_id] if eos_id is not None else [])
+    try:
+        # Keep policy in eval() mode during DPO so dropout matches frozen ref_model
+        model.eval()
+        for step in range(1, max_steps + 1):
+            if stop_event is not None and stop_event.is_set():
+                break
+            ex = data[(step - 1) % len(data)]
+            p_ids = tokenizer.encode(ex.prompt).ids
+            c_ids = tokenizer.encode(ex.chosen).ids + ([eos_id] if eos_id is not None else [])
+            r_ids = tokenizer.encode(ex.rejected).ids + ([eos_id] if eos_id is not None else [])
 
-        optimizer.zero_grad(set_to_none=True)
-        pi_chosen = _sequence_completion_logprob(model, p_ids, c_ids, spec.max_seq_len, device)
-        pi_rejected = _sequence_completion_logprob(model, p_ids, r_ids, spec.max_seq_len, device)
-        if pi_chosen is None or pi_rejected is None:
-            continue
-        with torch.no_grad():
-            ref_chosen = _sequence_completion_logprob(
-                ref_model, p_ids, c_ids, spec.max_seq_len, device
+            optimizer.zero_grad(set_to_none=True)
+            pi_chosen = _sequence_completion_logprob(model, p_ids, c_ids, spec.max_seq_len, device)
+            pi_rejected = _sequence_completion_logprob(
+                model, p_ids, r_ids, spec.max_seq_len, device
             )
-            ref_rejected = _sequence_completion_logprob(
-                ref_model, p_ids, r_ids, spec.max_seq_len, device
-            )
-        if ref_chosen is None or ref_rejected is None:
-            continue
+            if pi_chosen is None or pi_rejected is None:
+                continue
+            with torch.no_grad():
+                ref_chosen = _sequence_completion_logprob(
+                    ref_model, p_ids, c_ids, spec.max_seq_len, device
+                )
+                ref_rejected = _sequence_completion_logprob(
+                    ref_model, p_ids, r_ids, spec.max_seq_len, device
+                )
+            if ref_chosen is None or ref_rejected is None:
+                continue
 
-        chosen_reward = beta * (pi_chosen - ref_chosen)
-        rejected_reward = beta * (pi_rejected - ref_rejected)
-        margin = chosen_reward - rejected_reward
-        loss = -F.logsigmoid(margin)
-        loss_val = float(loss.item())
-        if not math.isfinite(loss_val):
-            raise RuntimeError(
-                f"DPO diverged at step {step}: non-finite loss ({loss_val}). "
-                "Try lowering learning rate or beta."
+            chosen_reward = beta * (pi_chosen - ref_chosen)
+            rejected_reward = beta * (pi_rejected - ref_rejected)
+            margin = chosen_reward - rejected_reward
+            loss = -F.logsigmoid(margin)
+            loss_val = float(loss.item())
+            if not math.isfinite(loss_val):
+                raise RuntimeError(
+                    f"DPO diverged at step {step}: non-finite loss ({loss_val}). "
+                    "Try lowering learning rate or beta."
+                )
+
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+            optimizer.step()
+
+            metrics.append(
+                PostTrainStepMetric(
+                    step=step,
+                    loss=round(loss_val, 5),
+                    aux_metric=round(float(margin.item()), 4),
+                )
             )
 
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(trainable, 1.0)
-        optimizer.step()
-
-        metrics.append(
-            PostTrainStepMetric(
-                step=step,
-                loss=round(loss_val, 5),
-                aux_metric=round(float(margin.item()), 4),
-            )
+        final_loss = metrics[-1].loss if metrics else 0.0
+        final_margin = metrics[-1].aux_metric if metrics else 0.0
+        saved_ckpt, adapter_dir = _save_posttrained_checkpoint(
+            Path(output_dir),
+            model,
+            spec,
+            model_py,
+            tok_path,
+            lora,
+            "dpo",
+            len(metrics),
+            final_loss,
         )
-
-    final_loss = metrics[-1].loss if metrics else 0.0
-    final_margin = metrics[-1].aux_metric if metrics else 0.0
-    saved_ckpt, adapter_dir = _save_posttrained_checkpoint(
-        Path(output_dir), model, spec, model_py, tok_path, lora, "dpo", max_steps, final_loss
-    )
+    finally:
+        del optimizer, ref_model, model
+        release_device_memory()
     return PostTrainResult(
         method="dpo",
         checkpoint_dir=str(saved_ckpt.resolve()),
@@ -379,6 +416,7 @@ def run_grpo(
     lr: float = 1e-4,
     lora: LoraConfig | None = None,
     device_pref: Literal["auto", "cuda", "mps", "cpu"] = "auto",
+    stop_event: threading.Event | None = None,
 ) -> PostTrainResult:
     """Run Group Relative Policy Optimization (GRPO / RLVR) with verifiable rewards."""
     t0 = time.perf_counter()
@@ -399,93 +437,111 @@ def run_grpo(
     optimizer = torch.optim.AdamW(trainable, lr=lr, weight_decay=0.01)
 
     metrics: list[PostTrainStepMetric] = []
-    for step in range(1, max_steps + 1):
-        item = data[(step - 1) % len(data)]
-        p_ids = tokenizer.encode(item.prompt).ids or [0]
+    try:
+        for step in range(1, max_steps + 1):
+            if stop_event is not None and stop_event.is_set():
+                break
+            item = data[(step - 1) % len(data)]
+            p_ids = tokenizer.encode(item.prompt).ids or [0]
 
-        # 1. Sample a group of G rollouts from current policy (no grad)
-        model.eval()
-        rollout_ids: list[list[int]] = []
-        rewards: list[float] = []
-        old_lps: list[torch.Tensor] = []
-        ref_lps: list[torch.Tensor] = []
+            # 1. Sample a group of G rollouts from current policy (no grad)
+            model.eval()
+            rollout_ids: list[list[int]] = []
+            rewards: list[float] = []
+            old_lps: list[torch.Tensor] = []
+            ref_lps: list[torch.Tensor] = []
 
-        with torch.no_grad():
-            prompt_t = torch.tensor([p_ids], dtype=torch.long, device=device)
-            for _ in range(group_size):
-                gen_full = model.generate(
-                    prompt_t, max_new_tokens=max_new_tokens, temperature=0.9, top_k=30
-                )
-                comp_ids = gen_full[0, len(p_ids) :].tolist()
-                old_lp = _sequence_completion_logprob(
+            with torch.no_grad():
+                prompt_t = torch.tensor([p_ids], dtype=torch.long, device=device)
+                for _ in range(group_size):
+                    gen_full = model.generate(
+                        prompt_t, max_new_tokens=max_new_tokens, temperature=0.9, top_k=30
+                    )
+                    comp_ids = gen_full[0, len(p_ids) :].tolist()
+                    old_lp = _sequence_completion_logprob(
+                        model, p_ids, comp_ids, spec.max_seq_len, device
+                    )
+                    ref_lp = _sequence_completion_logprob(
+                        ref_model, p_ids, comp_ids, spec.max_seq_len, device
+                    )
+                    if old_lp is None or ref_lp is None:
+                        continue
+                    comp_text = tokenizer.decode(comp_ids, skip_special_tokens=True)
+                    rollout_ids.append(comp_ids)
+                    rewards.append(float(scorer(item, comp_text)))
+                    old_lps.append(old_lp)
+                    ref_lps.append(ref_lp)
+
+            if not rollout_ids:
+                continue
+
+            # 2. Group-relative normalized advantages
+            r_tensor = torch.tensor(rewards, dtype=torch.float32, device=device)
+            mean_r = r_tensor.mean()
+            std_r = r_tensor.std(unbiased=False)
+            advantages = (r_tensor - mean_r) / (std_r + 1e-6)
+
+            # 3. Clipped policy gradient + KL penalty update (eval() keeps dropout matched)
+            model.eval()
+            optimizer.zero_grad(set_to_none=True)
+            total_loss = torch.tensor(0.0, device=device)
+            total_kl = 0.0
+            n_rollouts = len(rollout_ids)
+
+            for i, comp_ids in enumerate(rollout_ids):
+                new_lp = _sequence_completion_logprob(
                     model, p_ids, comp_ids, spec.max_seq_len, device
                 )
-                ref_lp = _sequence_completion_logprob(
-                    ref_model, p_ids, comp_ids, spec.max_seq_len, device
-                )
-                if old_lp is None or ref_lp is None:
+                if new_lp is None:
                     continue
-                comp_text = tokenizer.decode(comp_ids, skip_special_tokens=True)
-                rollout_ids.append(comp_ids)
-                rewards.append(float(scorer(item, comp_text)))
-                old_lps.append(old_lp)
-                ref_lps.append(ref_lp)
+                log_ratio = (new_lp - old_lps[i]).clamp(-10.0, 10.0)
+                ratio = torch.exp(log_ratio)
+                adv = advantages[i]
+                surr1 = ratio * adv
+                surr2 = torch.clamp(ratio, 1.0 - clip_eps, 1.0 + clip_eps) * adv
+                # Schulman unbiased KL estimator: exp(ref - pi) - (ref - pi) - 1
+                ref_diff = (ref_lps[i] - new_lp).clamp(-10.0, 10.0)
+                kl = torch.exp(ref_diff) - ref_diff - 1.0
+                total_loss = (
+                    total_loss + (-torch.minimum(surr1, surr2) + kl_coef * kl) / n_rollouts
+                )
+                total_kl += float(kl.item()) / n_rollouts
 
-        if not rollout_ids:
-            continue
+            loss_val = float(total_loss.item())
+            if not math.isfinite(loss_val):
+                raise RuntimeError(
+                    f"GRPO diverged at step {step}: non-finite loss ({loss_val}). "
+                    "Try lowering learning rate."
+                )
+            total_loss.backward()
+            torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+            optimizer.step()
 
-        # 2. Group-relative normalized advantages
-        r_tensor = torch.tensor(rewards, dtype=torch.float32, device=device)
-        mean_r = r_tensor.mean()
-        std_r = r_tensor.std(unbiased=False)
-        advantages = (r_tensor - mean_r) / (std_r + 1e-6)
-
-        # 3. Clipped policy gradient + KL penalty update (eval() keeps dropout matched with old/ref)
-        model.eval()
-        optimizer.zero_grad(set_to_none=True)
-        total_loss = torch.tensor(0.0, device=device)
-        total_kl = 0.0
-        n_rollouts = len(rollout_ids)
-
-        for i, comp_ids in enumerate(rollout_ids):
-            new_lp = _sequence_completion_logprob(model, p_ids, comp_ids, spec.max_seq_len, device)
-            if new_lp is None:
-                continue
-            log_ratio = (new_lp - old_lps[i]).clamp(-10.0, 10.0)
-            ratio = torch.exp(log_ratio)
-            adv = advantages[i]
-            surr1 = ratio * adv
-            surr2 = torch.clamp(ratio, 1.0 - clip_eps, 1.0 + clip_eps) * adv
-            # Schulman unbiased KL estimator: exp(ref - pi) - (ref - pi) - 1
-            ref_diff = (ref_lps[i] - new_lp).clamp(-10.0, 10.0)
-            kl = torch.exp(ref_diff) - ref_diff - 1.0
-            total_loss = total_loss + (-torch.minimum(surr1, surr2) + kl_coef * kl) / n_rollouts
-            total_kl += float(kl.item()) / n_rollouts
-
-        loss_val = float(total_loss.item())
-        if not math.isfinite(loss_val):
-            raise RuntimeError(
-                f"GRPO diverged at step {step}: non-finite loss ({loss_val}). "
-                "Try lowering learning rate."
+            metrics.append(
+                PostTrainStepMetric(
+                    step=step,
+                    loss=round(loss_val, 5),
+                    aux_metric=round(float(mean_r.item()), 4),
+                    kl_div=round(total_kl, 5),
+                )
             )
-        total_loss.backward()
-        torch.nn.utils.clip_grad_norm_(trainable, 1.0)
-        optimizer.step()
 
-        metrics.append(
-            PostTrainStepMetric(
-                step=step,
-                loss=round(loss_val, 5),
-                aux_metric=round(float(mean_r.item()), 4),
-                kl_div=round(total_kl, 5),
-            )
+        final_loss = metrics[-1].loss if metrics else 0.0
+        final_reward = metrics[-1].aux_metric if metrics else 0.0
+        saved_ckpt, adapter_dir = _save_posttrained_checkpoint(
+            Path(output_dir),
+            model,
+            spec,
+            model_py,
+            tok_path,
+            lora,
+            "grpo",
+            len(metrics),
+            final_loss,
         )
-
-    final_loss = metrics[-1].loss if metrics else 0.0
-    final_reward = metrics[-1].aux_metric if metrics else 0.0
-    saved_ckpt, adapter_dir = _save_posttrained_checkpoint(
-        Path(output_dir), model, spec, model_py, tok_path, lora, "grpo", max_steps, final_loss
-    )
+    finally:
+        del optimizer, ref_model, model
+        release_device_memory()
     return PostTrainResult(
         method="grpo",
         checkpoint_dir=str(saved_ckpt.resolve()),
