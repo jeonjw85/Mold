@@ -52,6 +52,16 @@ flowchart LR
     F -. optional .-> H[Post-FT]
 ```
 
+## Download
+
+Prebuilt desktop builds are available on [GitHub Releases](https://github.com/jeonjw85/Mold/releases/latest):
+
+- macOS (Apple Silicon): `.dmg` installer (also a zipped `.app`)
+- Windows (x64): NSIS `.exe` installer
+- Python packages: wheels and source archives for `mold-core`, `mold-runtime`, `mold-server`, and `mold-cli`
+
+Prebuilt desktop builds are currently unsigned. On macOS, use right-click → Open if Gatekeeper blocks the app.
+
 ## Quickstart
 
 ```bash
@@ -91,6 +101,10 @@ pnpm tauri:dev
 ```bash
 uv run mold presets
 ```
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and checks, and [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 
 ## License
 

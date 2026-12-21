@@ -102,7 +102,7 @@ def create_app(
 ) -> FastAPI:
     app = FastAPI(
         title="Mold Studio API",
-        version="0.1.0",
+        version="0.1.1",
         description="Local-first LLM Architecture Composer, Static Analyzer, and Codegen API",
     )
 
@@ -154,7 +154,7 @@ def create_app(
     def health() -> dict[str, Any]:
         return {
             "status": "ok",
-            "version": "0.1.0",
+            "version": "0.1.1",
             "arch_file": str(resolved_arch_file) if resolved_arch_file else None,
             "torch_available": _torch_available(),
             "mlx_available": _mlx_available(),

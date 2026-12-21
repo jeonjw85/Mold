@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mold-core"
-version = "0.1.0"
+version = "0.1.1"
 description = "Pure-Python LLM Architecture IR, static analyzer, and PyTorch code generator"
 requires-python = ">=3.11"
 dependencies = [

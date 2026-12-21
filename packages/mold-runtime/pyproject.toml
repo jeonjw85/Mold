@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mold-runtime"
-version = "0.1.0"
+version = "0.1.1"
 description = "From-scratch LLM execution runtime: BPE tokenizer, memmap data sharder, PyTorch pretrainer, and export"
 requires-python = ">=3.11"
 dependencies = [

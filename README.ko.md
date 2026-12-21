@@ -53,6 +53,16 @@ flowchart LR
     F -. 선택 .-> H[Post-FT]
 ```
 
+## 다운로드
+
+사전 빌드된 데스크톱 앱은 [GitHub Releases](https://github.com/jeonjw85/Mold/releases/latest)에서 받을 수 있다:
+
+- macOS(Apple Silicon): `.dmg` 설치 파일 (`.app` zip 포함)
+- Windows(x64): NSIS `.exe` 설치 파일
+- Python 패키지: `mold-core`, `mold-runtime`, `mold-server`, `mold-cli`의 wheel 및 소스 아카이브
+
+현재 데스크톱 빌드는 서명 및 공증이 되어 있지 않다. macOS에서 Gatekeeper가 차단하면 오른쪽 클릭 → 열기로 실행하면 된다.
+
 ## 빠른 시작
 
 ```bash
@@ -92,6 +102,10 @@ pnpm tauri:dev
 ```bash
 uv run mold presets
 ```
+
+## 기여
+
+이슈와 풀 리퀘스트를 환영한다. 개발 환경과 검사 방법은 [CONTRIBUTING.md](CONTRIBUTING.md), 취약점 제보는 [SECURITY.md](SECURITY.md)를 참고하면 된다.
 
 ## 라이선스
 

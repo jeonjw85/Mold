@@ -1,0 +1,71 @@
+name: Bug report
+description: Report a reproducible bug in Mold or Mold Studio.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please search existing issues first and include a minimal reproduction if possible.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected to happen instead.
+      placeholder: A clear and concise description of the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include the exact commands, preset, architecture file, or UI steps needed to reproduce the issue.
+      placeholder: |
+        1. Run `uv run mold ...`
+        2. Open ...
+        3. See error ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or traceback
+      description: Paste errors, tracebacks, or screenshots. Remove secrets and private data first.
+      render: text
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Mold version or commit
+      placeholder: v0.1.1 or commit hash
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux
+        - Windows
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Python, Node/pnpm, and backend details
+      description: Include Python version, pnpm version, and PyTorch/MLX/CUDA device details if relevant.
+      placeholder: Python 3.12, pnpm 10, PyTorch 2.16, MPS
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
+        - label: I removed credentials, private data, and large runtime artifacts from this report.
+          required: true
