@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Check, CheckCircle2, Copy, Cpu, Download, Loader2, XCircle } from "lucide-react";
 import type { CodegenResponse, MetaVerifyResponse } from "../types";
+import { useI18n } from "../i18n";
+import { Toast } from "./Toast";
 
 interface CodeViewProps {
   codegen: CodegenResponse | null;
@@ -66,8 +68,10 @@ export function CodeView({
   onVerifyMeta,
   modelName,
 }: CodeViewProps) {
+  const { t } = useI18n();
   const [fileTab, setFileTab] = useState<CodeFileTab>("model_py");
   const [copied, setCopied] = useState(false);
+  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
 
   const fileMap: Record<CodeFileTab, { filename: string; content: string | null }> = {
     model_py: { filename: "model.py", content: codegen?.model_py ?? null },
@@ -109,9 +113,15 @@ export function CodeView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${modelName}_${activeFile.filename}`;
+    const fileName = `${modelName}_${activeFile.filename}`;
+    a.download = fileName;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setDownloadNotice(fileName);
+    window.setTimeout(
+      () => setDownloadNotice((current) => (current === fileName ? null : current)),
+      4000,
+    );
   };
 
   return (
@@ -155,7 +165,7 @@ export function CodeView({
               ) : (
                 <Cpu className="h-3.5 w-3.5" />
               )}
-              Run torch.device("meta") Parity Check
+              {t("Run torch.device(\"meta\") Parity Check")}
             </button>
           )}
           <button
@@ -165,7 +175,7 @@ export function CodeView({
             className="flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs text-zinc-200 hover:border-zinc-600 disabled:opacity-40"
           >
             {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-            {copied ? "Copied" : "Copy"}
+            {copied ? t("Copied") : t("Copy")}
           </button>
           <button
             type="button"
@@ -174,7 +184,7 @@ export function CodeView({
             className="flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs text-zinc-200 hover:border-zinc-600 disabled:opacity-40"
           >
             <Download className="h-3.5 w-3.5" />
-            Download
+            {t("Download")}
           </button>
         </div>
       </div>
@@ -196,12 +206,12 @@ export function CodeView({
             )}
             {metaResult.verified ? (
               <span>
-                Verified on torch.device("meta") — exact parity:{" "}
-                <strong>{metaResult.actual_params?.toLocaleString()}</strong> params, logits=
+                {t("Verified on torch.device(\"meta\") with exact parity:")}{" "}
+                <strong>{metaResult.actual_params?.toLocaleString()}</strong> {t("params")}, logits=
                 {JSON.stringify(metaResult.logits_shape)}
               </span>
             ) : (
-              <span>{metaResult.error ?? "Meta verification failed"}</span>
+              <span>{metaResult.error ?? t("Meta verification failed")}</span>
             )}
           </div>
           {metaResult.elapsed_ms !== null && (
@@ -215,7 +225,7 @@ export function CodeView({
         <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
           <XCircle className="h-10 w-10 text-rose-400" />
           <div className="mt-3 text-sm font-semibold text-zinc-100">
-            Codegen Blocked by Architecture Errors
+            {t("Codegen Blocked by Architecture Errors")}
           </div>
           <div className="mt-2 max-w-md space-y-1.5 text-left font-mono text-xs text-rose-300">
             {codegen.diagnostics
@@ -242,6 +252,12 @@ export function CodeView({
             ))}
           </pre>
         </div>
+      )}
+      {downloadNotice && (
+        <Toast
+          title={t("Download started")}
+          detail={`${downloadNotice} · ${t("Check your Downloads folder.")}`}
+        />
       )}
     </div>
   );

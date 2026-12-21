@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { api } from "../api";
+import { useI18n } from "../i18n";
 import { fmtNum } from "../format";
 import type {
   CollectResult,
@@ -54,6 +55,7 @@ function highlightPiiTokens(text: string) {
 }
 
 export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) {
+  const { t } = useI18n();
   const [mode, setMode] = useState<"collect" | "curate">("collect");
 
   // Auto-Collector state
@@ -182,7 +184,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
               }`}
             >
               <DownloadCloud className="h-3.5 w-3.5" />
-              Auto-Collect
+              {t("Auto-Collect")}
             </button>
             <button
               type="button"
@@ -194,7 +196,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
               }`}
             >
               <Filter className="h-3.5 w-3.5" />
-              Manual Curate
+              {t("Manual Curate")}
             </button>
           </div>
         </div>
@@ -203,15 +205,15 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
           {mode === "collect" ? (
             <>
               <div>
-                <span className="mb-1.5 block text-[14px] text-zinc-400">Source Pipeline</span>
+                <span className="mb-1.5 block text-[14px] text-zinc-400">{t("Source Pipeline")}</span>
                 <div className="grid grid-cols-3 gap-1">
                   {(
                     [
                       { id: "hf_dataset", label: "HF Hub" },
                       { id: "wikipedia", label: "Wikipedia" },
                       { id: "arxiv", label: "arXiv" },
-                      { id: "git_repo", label: "Git Code" },
-                      { id: "urls", label: "Web URLs" },
+                      { id: "git_repo", label: t("Git Code") },
+                      { id: "urls", label: t("Web URLs") },
                     ] as const
                   ).map((s) => (
                     <button
@@ -240,7 +242,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
               </div>
 
               <label className="block">
-                <span className="mb-1 block text-[14px] text-zinc-400">Dataset Name</span>
+                <span className="mb-1 block text-[14px] text-zinc-400">{t("Dataset Name")}</span>
                 <input
                   type="text"
                   value={datasetName}
@@ -253,7 +255,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                 <>
                   <label className="block">
                     <span className="mb-1 block text-[14px] text-zinc-400">
-                      Curated Open Dataset Preset
+                      {t("Curated Open Dataset Preset")}
                     </span>
                     <select
                       value={hfPreset}
@@ -273,13 +275,13 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                   </label>
                   <label className="block">
                     <span className="mb-1 block text-[14px] text-zinc-400">
-                      Or Custom HF Dataset Repo ID
+                      {t("Or Custom HF Dataset Repo ID")}
                     </span>
                     <input
                       type="text"
                       value={hfRepoId}
                       onChange={(e) => setHfRepoId(e.target.value)}
-                      placeholder="e.g. roneneldan/TinyStories"
+                      placeholder={t("e.g. roneneldan/TinyStories")}
                       className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
                     />
                   </label>
@@ -289,7 +291,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
               {source === "wikipedia" && (
                 <div className="grid grid-cols-3 gap-2">
                   <label className="block">
-                    <span className="mb-1 block text-[14px] text-zinc-400">Lang</span>
+                    <span className="mb-1 block text-[14px] text-zinc-400">{t("Lang")}</span>
                     <select
                       value={wikiLang}
                       onChange={(e) => setWikiLang(e.target.value)}
@@ -302,7 +304,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                   </label>
                   <label className="col-span-2 block">
                     <span className="mb-1 block text-[14px] text-zinc-400">
-                      Topic Query (blank=random)
+                      {t("Topic Query (blank=random)")}
                     </span>
                     <input
                       type="text"
@@ -321,7 +323,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                     type="text"
                     value={arxivQuery}
                     onChange={(e) => setArxivQuery(e.target.value)}
-                    placeholder="cat:cs.CL OR cat:cs.LG"
+                    placeholder={t("cat:cs.CL OR cat:cs.LG")}
                     className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
                   />
                 </label>
@@ -330,7 +332,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
               {source === "git_repo" && (
                 <label className="block">
                   <span className="mb-1 block text-[14px] text-zinc-400">
-                    Local Path or Public Git URL
+                    {t("Local Path or Public Git URL")}
                   </span>
                   <input
                     type="text"
@@ -346,7 +348,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                 <>
                   <label className="block">
                     <span className="mb-1 block text-[14px] text-zinc-400">
-                      Public URLs (one per line)
+                      {t("Public URLs (one per line)")}
                     </span>
                     <textarea
                       rows={4}
@@ -357,7 +359,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                     />
                   </label>
                   <label className="flex cursor-pointer items-center justify-between rounded-md border border-zinc-800 bg-zinc-950/60 px-2.5 py-1.5">
-                    <span className="text-xs text-zinc-300">Strictly Respect robots.txt</span>
+                    <span className="text-xs text-zinc-300">{t("Strictly Respect robots.txt")}</span>
                     <input
                       type="checkbox"
                       checked={respectRobots}
@@ -370,7 +372,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
 
               <div className="grid grid-cols-2 gap-2">
                 <label className="block">
-                  <span className="mb-1 block text-[14px] text-zinc-400">Max Documents</span>
+                  <span className="mb-1 block text-[14px] text-zinc-400">{t("Max Documents")}</span>
                   <input
                     type="number"
                     min={1}
@@ -381,7 +383,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[14px] text-zinc-400">Max Total Size (MB)</span>
+                  <span className="mb-1 block text-[14px] text-zinc-400">{t("Max Total Size (MB)")}</span>
                   <input
                     type="number"
                     min={1}
@@ -396,7 +398,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
               </div>
 
               <label className="flex cursor-pointer items-center justify-between rounded-md border border-zinc-800 bg-zinc-950/60 px-2.5 py-1.5">
-                <span className="text-xs text-zinc-300">Auto-Curate (Filter + PII + MinHash)</span>
+                <span className="text-xs text-zinc-300">{t("Auto-Curate (Filter + PII + MinHash)")}</span>
                 <input
                   type="checkbox"
                   checked={autoCurate}
@@ -416,13 +418,13 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                 ) : (
                   <DownloadCloud className="h-4 w-4" />
                 )}
-                {collecting ? "Collecting & Curating…" : "Collect & Save Dataset"}
+                {collecting ? t("Collecting & Curating…") : t("Collect & Save Dataset")}
               </button>
             </>
           ) : (
             <>
               <label className="block">
-                <span className="mb-1 block text-[14px] text-zinc-400">Min Characters</span>
+                <span className="mb-1 block text-[14px] text-zinc-400">{t("Min Characters")}</span>
                 <input
                   type="number"
                   min={1}
@@ -434,7 +436,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
 
               <label className="block">
                 <div className="mb-1 flex justify-between text-[14px] text-zinc-400">
-                  <span>Min Alpha/Hangul Ratio</span>
+                  <span>{t("Min Alpha/Hangul Ratio")}</span>
                   <span className="font-mono text-zinc-200">{(minAlpha * 100).toFixed(0)}%</span>
                 </div>
                 <input
@@ -451,9 +453,9 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
               <div className="space-y-2">
                 {(
                   [
-                    { label: "Mask PII (Email, Phone, IP, RRN)", checked: maskPii, set: setMaskPii },
-                    { label: "Exact SHA-256 Dedup", checked: exactDedup, set: setExactDedup },
-                    { label: "MinHash LSH Near-Dedup", checked: nearDedup, set: setNearDedup },
+                    { label: t("Mask PII (Email, Phone, IP, RRN)"), checked: maskPii, set: setMaskPii },
+                    { label: t("Exact SHA-256 Dedup"), checked: exactDedup, set: setExactDedup },
+                    { label: t("MinHash LSH Near-Dedup"), checked: nearDedup, set: setNearDedup },
                   ] as const
                 ).map((t) => (
                   <label
@@ -474,7 +476,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
               {nearDedup && (
                 <label className="block">
                   <div className="mb-1 flex justify-between text-[14px] text-zinc-400">
-                    <span>MinHash Jaccard Threshold</span>
+                    <span>{t("MinHash Jaccard Threshold")}</span>
                     <span className="font-mono text-zinc-200">{threshold.toFixed(2)}</span>
                   </div>
                   <input
@@ -500,7 +502,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                 ) : (
                   <Play className="h-4 w-4" />
                 )}
-                Run Data Curation
+                {t("Run Data Curation")}
               </button>
 
               <button
@@ -509,7 +511,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                 className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 py-1.5 text-xs text-zinc-300 hover:border-[#bd8f3a]/50 hover:text-[#dfb86c]"
               >
                 <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-                Load Dirty Sample Corpus
+                {t("Load Dirty Sample Corpus")}
               </button>
             </>
           )}
@@ -529,11 +531,10 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
             <>
               <div>
                 <h2 className="text-base font-semibold text-zinc-100">
-                  Automated Data Collector — HF Datasets · Wikipedia · arXiv · Git · Web
+                  {t("Automated Data Collector · HF Datasets · Wikipedia · arXiv · Git · Web")}
                 </h2>
                 <p className="mt-0.5 text-xs text-zinc-400">
-                  Automatically acquire open corpora, filter quality & redact PII/duplicates, and
-                  send the saved dataset directly to Pretrain.
+                  {t("Automatically acquire open corpora, filter quality & redact PII/duplicates, and send the saved dataset directly to Pretrain.")}
                 </p>
               </div>
 
@@ -544,11 +545,10 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                       <CheckCircle2 className="h-5 w-5 text-emerald-400" />
                       <div>
                         <div className="text-sm font-semibold text-emerald-200">
-                          Collected '{collectResult.dataset_name}' ({collectResult.elapsed_sec}s)
+                          {t("Collected '{name}' ({sec}s)", { name: collectResult.dataset_name, sec: collectResult.elapsed_sec })}
                         </div>
                         <div className="font-mono text-[14px] text-zinc-300">
-                          {collectResult.raw_docs} raw → {collectResult.kept_docs} kept ·{" "}
-                          {fmtNum(collectResult.total_chars, 1)} chars
+                          {t("{raw} raw → {kept} kept · {chars} chars", { raw: collectResult.raw_docs, kept: collectResult.kept_docs, chars: fmtNum(collectResult.total_chars, 1) })}
                         </div>
                       </div>
                     </div>
@@ -558,7 +558,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                         onClick={() => onUseDatasetForTrain(collectResult.dataset_path as string)}
                         className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
                       >
-                        Train on This Dataset
+                        {t("Train on This Dataset")}
                         <ArrowRight className="h-3.5 w-3.5" />
                       </button>
                     )}
@@ -567,7 +567,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                   {collectResult.preview_docs.length > 0 && (
                     <div className="space-y-2 rounded-xl border border-zinc-800 bg-[#1a1d19] p-4">
                       <div className="text-xs font-semibold text-zinc-300">
-                        Collected Sample Previews
+                        {t("Collected Sample Previews")}
                       </div>
                       <div className="space-y-2">
                         {collectResult.preview_docs.map((doc, idx) => (
@@ -591,7 +591,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                 <div className="mb-3 flex items-center justify-between">
                   <span className="flex items-center gap-2 text-xs font-semibold text-zinc-300">
                     <Database className="h-3.5 w-3.5 text-[#d2a148]" />
-                    Saved Local Datasets ({savedDatasets.length})
+                    {t("Saved Local Datasets ({count})", { count: savedDatasets.length })}
                   </span>
                   <button
                     type="button"
@@ -604,8 +604,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
 
                 {savedDatasets.length === 0 ? (
                   <div className="text-xs text-zinc-500">
-                    No collected datasets yet. Pick a source on the left (e.g. TinyStories, Korean
-                    Wikipedia, arXiv, or a Git repo) and click Collect & Save Dataset.
+                    {t("No collected datasets yet. Pick a source on the left (e.g. TinyStories, Korean Wikipedia, arXiv, or a Git repo) and click Collect & Save Dataset.")}
                   </div>
                 ) : (
                   <div className="divide-y divide-zinc-800/80">
@@ -629,7 +628,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                           onClick={() => onUseDatasetForTrain(ds.path)}
                           className="flex shrink-0 items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:border-[#bd8f3a]/60 hover:text-[#dfb86c]"
                         >
-                          Use in Pretrain
+                          {t("Use in Pretrain")}
                           <ArrowRight className="h-3 w-3" />
                         </button>
                       </div>
@@ -642,10 +641,10 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
             <>
               <div>
                 <h2 className="text-base font-semibold text-zinc-100">
-                  Manual Curation Sandbox — Quality Filter, PII Masking & MinHash LSH
+                  {t("Manual Curation Sandbox: Quality Filter, PII Masking & MinHash LSH")}
                 </h2>
                 <p className="mt-0.5 text-xs text-zinc-400">
-                  Test curation heuristics directly on raw text blocks separated by blank lines.
+                  {t("Test curation heuristics directly on raw text blocks separated by blank lines.")}
                 </p>
               </div>
 
@@ -661,27 +660,27 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                   <div className="grid grid-cols-4 gap-3">
                     {[
                       {
-                        label: "Kept / Input",
+                        label: t("Kept / Input"),
                         value: `${rep.kept_docs} / ${rep.input_docs}`,
-                        sub: `${((rep.kept_docs / Math.max(1, rep.input_docs)) * 100).toFixed(0)}% retained`,
+                        sub: t("{pct}% retained", { pct: ((rep.kept_docs / Math.max(1, rep.input_docs)) * 100).toFixed(0) }),
                         cls: "text-emerald-300",
                       },
                       {
-                        label: "Quality / Len Drops",
+                        label: t("Quality / Len Drops"),
                         value: `${rep.dropped_length + rep.dropped_quality}`,
-                        sub: `len=${rep.dropped_length}, qual=${rep.dropped_quality}`,
+                        sub: t("len={len}, qual={qual}", { len: rep.dropped_length, qual: rep.dropped_quality }),
                         cls: "text-rose-300",
                       },
                       {
-                        label: "Dedup Drops",
+                        label: t("Dedup Drops"),
                         value: `${rep.dropped_exact_dup + rep.dropped_near_dup}`,
-                        sub: `exact=${rep.dropped_exact_dup}, minhash=${rep.dropped_near_dup}`,
+                        sub: t("exact={exact}, minhash={minhash}", { exact: rep.dropped_exact_dup, minhash: rep.dropped_near_dup }),
                         cls: "text-[#b8c7b9]",
                       },
                       {
-                        label: "PII Redactions",
+                        label: t("PII Redactions"),
                         value: `${rep.pii_redactions}`,
-                        sub: "email / phone / IP / RRN",
+                        sub: t("email / phone / IP / RRN"),
                         cls: "text-amber-300",
                       },
                     ].map((c) => (
@@ -703,7 +702,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                   <div className="space-y-2 rounded-xl border border-zinc-800 bg-[#1a1d19] p-4">
                     <div className="flex items-center gap-2 text-xs font-semibold text-zinc-300">
                       <ShieldAlert className="h-3.5 w-3.5 text-emerald-400" />
-                      Cleaned & Deduplicated Documents ({curateResult?.documents.length ?? 0})
+                      {t("Cleaned & Deduplicated Documents ({count})", { count: curateResult?.documents.length ?? 0 })}
                     </div>
                     <div className="space-y-2">
                       {curateResult?.documents.map((doc, idx) => (

@@ -17,6 +17,7 @@ import type {
   SelectionTarget,
   SsmMixer,
 } from "../types";
+import { useI18n } from "../i18n";
 
 interface InspectorPanelProps {
   spec: ArchitectureSpec;
@@ -154,6 +155,7 @@ function NormEditor({
   norm: NormConfig;
   onChange: (next: NormConfig) => void;
 }) {
+  const { t } = useI18n();
   return (
     <div className="space-y-2 border-t border-zinc-800/70 pt-3">
       <div className="text-[14px] font-semibold text-zinc-400">
@@ -161,7 +163,7 @@ function NormEditor({
       </div>
       <div className="grid grid-cols-2 gap-2">
         <label className="block">
-          <span className="mb-1 block text-[14px] text-zinc-400">Type</span>
+          <span className="mb-1 block text-[14px] text-zinc-400">{t("Type")}</span>
           <select
             value={norm.type}
             onChange={(e) =>
@@ -187,7 +189,7 @@ function NormEditor({
       </div>
       {norm.type === "layer_norm" && (
         <ToggleRow
-          label="LayerNorm Bias"
+          label={t("LayerNorm Bias")}
           checked={norm.bias}
           onChange={(v) => onChange({ ...norm, bias: v })}
         />
@@ -202,6 +204,7 @@ export function InspectorPanel({
   onChange,
   onSelect,
 }: InspectorPanelProps) {
+  const { t } = useI18n();
   const updateBlock = (stageIdx: number, blockIdx: number, nextBlock: BlockSpec) => {
     const stages = spec.stages.map((st, sIdx) =>
       sIdx !== stageIdx
@@ -279,7 +282,7 @@ export function InspectorPanel({
       <div className="flex items-center justify-between border-b border-zinc-800 px-3.5 py-2.5">
         <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
           <Sliders className="h-3.5 w-3.5 text-[#d2a148]" />
-          Inspector
+          {t("Inspector")}
         </div>
         <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[13px] text-[#dfb86c]">
           {selected.kind === "block"
@@ -299,7 +302,7 @@ export function InspectorPanel({
           <>
             <div className="space-y-2.5">
               <div className="text-[14px] font-semibold text-zinc-400">
-                Core Dimensions
+                {t("Core Dimensions")}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <NumberInput
@@ -345,7 +348,7 @@ export function InspectorPanel({
                 )}
               </div>
               <ToggleRow
-                label="Tie Word Embeddings (Emb ↔ LM Head)"
+                label={t("Tie Word Embeddings (Emb ↔ LM Head)")}
                 checked={spec.tie_word_embeddings}
                 onChange={(v) => onChange({ ...spec, tie_word_embeddings: v })}
               />
@@ -361,7 +364,7 @@ export function InspectorPanel({
 
             <div className="space-y-2 border-t border-zinc-800/70 pt-3">
               <div className="text-[14px] font-semibold text-zinc-400">
-                Positional Encoding
+                {t("Positional Encoding")}
               </div>
               <select
                 value={spec.pos_encoding.type}
@@ -376,10 +379,10 @@ export function InspectorPanel({
                 }
                 className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
               >
-                <option value="rope">RoPE (Rotary)</option>
-                <option value="alibi">ALiBi</option>
-                <option value="learned_abs">Learned Absolute</option>
-                <option value="none">None (NoPE)</option>
+                <option value="rope">{t("RoPE (Rotary)")}</option>
+                <option value="alibi">{t("ALiBi")}</option>
+                <option value="learned_abs">{t("Learned Absolute")}</option>
+                <option value="none">{t("None (NoPE)")}</option>
               </select>
               {spec.pos_encoding.type === "rope" && (
                 <>
@@ -433,25 +436,25 @@ export function InspectorPanel({
             </div>
 
             <NormEditor
-              title="Final Normalization"
+              title={t("Final Normalization")}
               norm={spec.final_norm}
               onChange={(norm) => onChange({ ...spec, final_norm: norm })}
             />
 
             <div className="space-y-2 border-t border-zinc-800/70 pt-3">
               <div className="text-[14px] font-semibold text-zinc-400">
-                Initialization
+                {t("Initialization")}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <NumberInput
-                  label="init std"
+                  label={t("init std")}
                   value={spec.init.std}
                   min={0.001}
                   step={0.005}
                   onChange={(v) => onChange({ ...spec, init: { ...spec.init, std: v } })}
                 />
                 <label className="block">
-                  <span className="mb-1 block text-[14px] text-zinc-400">Residual Scale</span>
+                  <span className="mb-1 block text-[14px] text-zinc-400">{t("Residual Scale")}</span>
                   <select
                     value={spec.init.residual_scaling}
                     onChange={(e) =>
@@ -467,7 +470,7 @@ export function InspectorPanel({
                   >
                     <option value="gpt2">GPT-2 (1/√2L)</option>
                     <option value="mup">μP</option>
-                    <option value="none">None</option>
+                    <option value="none">{t("None")}</option>
                   </select>
                 </label>
               </div>
@@ -484,7 +487,7 @@ export function InspectorPanel({
               return (
                 <>
                   <NonEmptyTextInput
-                    label="Stage Name"
+                    label={t("Stage Name")}
                     value={stage.name}
                     onChange={(nextName) => {
                       const stages = spec.stages.map((s, i) =>
@@ -494,10 +497,10 @@ export function InspectorPanel({
                     }}
                   />
                   <NumberInput
-                    label="Repeat Count (×)"
+                    label={t("Repeat Count (×)")}
                     value={stage.repeat}
                     min={1}
-                    hint={`Total: ${stage.repeat * stage.blocks.length} layers`}
+                    hint={t("Total: {count} layers", { count: stage.repeat * stage.blocks.length })}
                     onChange={(v) => {
                       const stages = spec.stages.map((s, i) =>
                         i === idx ? { ...s, repeat: Math.max(1, Math.round(v)) } : s,
@@ -523,7 +526,7 @@ export function InspectorPanel({
                       className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800/80 py-1.5 text-xs text-zinc-200 hover:border-[#bd8f3a]/60"
                     >
                       <Copy className="h-3.5 w-3.5" />
-                      Duplicate
+                      {t("Duplicate")}
                     </button>
                     {spec.stages.length > 1 && (
                       <button
@@ -542,7 +545,7 @@ export function InspectorPanel({
 
                   <div className="space-y-1.5 pt-2">
                     <div className="text-[14px] font-semibold text-zinc-400">
-                      Quick-Add Block
+                      {t("Quick-Add Block")}
                     </div>
                     <div className="grid grid-cols-3 gap-1.5">
                       {(["attention", "mla", "ssm"] as const).map((mType) => (
@@ -594,7 +597,7 @@ export function InspectorPanel({
               <div className="space-y-3.5">
                 <div className="flex items-end gap-2">
                   <NonEmptyTextInput
-                    label="Block Name"
+                    label={t("Block Name")}
                     value={block.name}
                     onChange={(nextName) =>
                       updateBlock(stageIdx, blockIdx, { ...block, name: nextName })
@@ -612,7 +615,7 @@ export function InspectorPanel({
                         onChange({ ...spec, stages });
                         onSelect({ kind: "stage", stageIdx });
                       }}
-                      title="Remove block from cycle"
+                      title={t("Remove block from cycle")}
                       className="flex h-[30px] items-center justify-center rounded-md border border-rose-500/40 bg-rose-500/10 px-2 text-rose-300 hover:bg-rose-500/20"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -633,13 +636,13 @@ export function InspectorPanel({
                           : "border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-zinc-200"
                       }`}
                     >
-                      {pos === "pre" ? "Pre-Norm" : "Post-Norm"}
+                      {pos === "pre" ? t("Pre-Norm") : t("Post-Norm")}
                     </button>
                   ))}
                 </div>
 
                 <NormEditor
-                  title="Block Normalization"
+                  title={t("Block Normalization")}
                   norm={block.norm}
                   onChange={(norm) => updateBlock(stageIdx, blockIdx, { ...block, norm })}
                 />
@@ -648,13 +651,13 @@ export function InspectorPanel({
                 <div className="space-y-2.5 border-t border-zinc-800/70 pt-3">
                   <div className="flex items-center justify-between">
                     <span className="text-[14px] font-semibold text-[#d2a148]">
-                      Sequence Mixer
+                      {t("Sequence Mixer")}
                     </span>
                   </div>
                   <div className="grid grid-cols-3 gap-1">
                     {(
                       [
-                        { id: "attention", label: "Attention" },
+                        { id: "attention", label: t("Attention") },
                         { id: "mla", label: "MLA" },
                         { id: "ssm", label: "SSM" },
                       ] as const
@@ -742,7 +745,7 @@ export function InspectorPanel({
                         </label>
                       </div>
                       <ToggleRow
-                        label="QK-Norm (RMSNorm)"
+                        label={t("QK-Norm (RMSNorm)")}
                         checked={mixer.qk_norm}
                         onChange={(v) =>
                           updateBlock(stageIdx, blockIdx, {
@@ -752,7 +755,7 @@ export function InspectorPanel({
                         }
                       />
                       <ToggleRow
-                        label="QKV/O Projection Bias"
+                        label={t("QKV/O Projection Bias")}
                         checked={mixer.bias}
                         onChange={(v) =>
                           updateBlock(stageIdx, blockIdx, {
@@ -916,7 +919,7 @@ export function InspectorPanel({
                 {/* FFN Section */}
                 <div className="space-y-2.5 border-t border-zinc-800/70 pt-3">
                   <div className="text-[14px] font-semibold text-amber-400">
-                    Feed-Forward Network
+                    {t("Feed-Forward Network")}
                   </div>
                   <div className="grid grid-cols-2 gap-1">
                     {(["dense", "moe"] as const).map((fType) => (
@@ -944,7 +947,7 @@ export function InspectorPanel({
 
                   <div className="grid grid-cols-2 gap-2">
                     <label className="block">
-                      <span className="mb-1 block text-[14px] text-zinc-400">Activation</span>
+                      <span className="mb-1 block text-[14px] text-zinc-400">{t("Activation")}</span>
                       <select
                         value={ffn.activation}
                         onChange={(e) =>
@@ -965,7 +968,7 @@ export function InspectorPanel({
                       </select>
                     </label>
                     <NumberInput
-                      label="intermediate"
+                      label={t("intermediate")}
                       value={ffn.intermediate_size}
                       step={128}
                       onChange={(v) =>
@@ -980,7 +983,7 @@ export function InspectorPanel({
                   {ffn.type === "moe" && (
                     <div className="grid grid-cols-3 gap-2">
                       <NumberInput
-                        label="experts"
+                        label={t("experts")}
                         value={ffn.num_experts}
                         onChange={(v) =>
                           updateBlock(stageIdx, blockIdx, {
@@ -1000,7 +1003,7 @@ export function InspectorPanel({
                         }
                       />
                       <NumberInput
-                        label="shared"
+                        label={t("shared")}
                         value={ffn.num_shared_experts}
                         min={0}
                         onChange={(v) =>
@@ -1014,7 +1017,7 @@ export function InspectorPanel({
                   )}
 
                   <ToggleRow
-                    label="FFN Linear Bias"
+                    label={t("FFN Linear Bias")}
                     checked={ffn.bias}
                     onChange={(v) =>
                       updateBlock(stageIdx, blockIdx, { ...block, ffn: { ...ffn, bias: v } })

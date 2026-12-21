@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, Package, RefreshCw, Send, Terminal } from "lucide-react";
 import { api } from "../api";
+import { useI18n } from "../i18n";
 import { fmtBytes } from "../format";
 import type {
   CheckpointInfo,
@@ -25,6 +26,7 @@ function tokenHeatmapClass(entropy: number, selected: boolean): string {
 }
 
 export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
+  const { t } = useI18n();
   const [checkpoints, setCheckpoints] = useState<CheckpointInfo[]>([]);
   const [selectedCkpt, setSelectedCkpt] = useState<string>(initialCheckpointDir ?? "");
   const [prompt, setPrompt] = useState("Transformers ");
@@ -104,12 +106,12 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
         <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
           <span className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
             <Terminal className="h-4 w-4 text-[#d2a148]" />
-            Checkpoint & Decoding
+            {t("Checkpoint & Decoding")}
           </span>
           <button
             type="button"
             onClick={refreshCheckpoints}
-            title="Refresh checkpoints"
+            title={t("Refresh checkpoints")}
             className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
           >
             <RefreshCw className="h-3.5 w-3.5" />
@@ -118,14 +120,14 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
           <label className="block">
-            <span className="mb-1 block text-[14px] text-zinc-400">Trained Checkpoint</span>
+            <span className="mb-1 block text-[14px] text-zinc-400">{t("Trained Checkpoint")}</span>
             <select
               value={selectedCkpt}
               onChange={(e) => setSelectedCkpt(e.target.value)}
               className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100"
             >
               {checkpoints.length === 0 ? (
-                <option value="">No checkpoints yet — run Train first</option>
+                <option value="">{t("No checkpoints yet. Run Train first.")}</option>
               ) : (
                 checkpoints.map((c) => (
                   <option key={c.path} value={c.path}>
@@ -138,7 +140,7 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
 
           <label className="block">
             <div className="mb-1 flex justify-between text-[14px] text-zinc-400">
-              <span>Temperature</span>
+              <span>{t("Temperature")}</span>
               <span className="font-mono text-zinc-200">{temperature.toFixed(2)}</span>
             </div>
             <input
@@ -154,7 +156,7 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
 
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
-              <span className="mb-1 block text-[14px] text-zinc-400">Max New Tokens</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">{t("Max New Tokens")}</span>
               <input
                 type="number"
                 min={1}
@@ -180,7 +182,7 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
           <div className="space-y-2 border-t border-zinc-800 pt-3">
             <div className="flex items-center gap-1.5 text-[14px] font-semibold text-zinc-400">
               <Package className="h-3.5 w-3.5 text-[#9aae9c]" />
-              Export Checkpoint
+              {t("Export Checkpoint")}
             </div>
             <div className="grid grid-cols-3 gap-1.5">
               <button
@@ -210,7 +212,7 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
             </div>
             {lastExport && (
               <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-2 font-mono text-[13px] text-emerald-200">
-                Exported {lastExport.format} ({fmtBytes(lastExport.size_bytes)})
+                {t("Exported {format} ({size})", { format: lastExport.format, size: fmtBytes(lastExport.size_bytes) })}
                 <div className="mt-0.5 truncate text-zinc-400">{lastExport.output_path}</div>
               </div>
             )}
@@ -223,11 +225,10 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
         <div className="mx-auto w-full max-w-4xl space-y-5">
           <div>
             <h2 className="text-base font-semibold text-zinc-100">
-              Interactive Generation & Logprob Debugger
+              {t("Interactive Generation & Logprob Debugger")}
             </h2>
             <p className="mt-0.5 text-xs text-zinc-400">
-              Click any generated token to inspect its probability, logprob, Shannon entropy (bits),
-              and competing Top-5 candidates.
+              {t("Click any generated token to inspect its probability, logprob, Shannon entropy (bits), and competing Top-5 candidates.")}
             </p>
           </div>
 
@@ -239,7 +240,7 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !generating) handleGenerate();
               }}
-              placeholder="Enter prompt (e.g. Transformers , 생성형 언어 모델은)…"
+              placeholder={t("Enter prompt (e.g. Transformers , 생성형 언어 모델은)…")}
               className="flex-1 rounded-lg border border-zinc-800 bg-[#1a1d19] px-3.5 py-2 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
             />
             <button
@@ -253,7 +254,7 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
               ) : (
                 <Send className="h-3.5 w-3.5" />
               )}
-              Generate
+              {t("Generate")}
             </button>
           </div>
 
@@ -267,12 +268,12 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
           <div className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-4">
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs font-semibold text-zinc-300">
-                Entropy-Colored Generation
+                {t("Entropy-Colored Generation")}
               </span>
               <div className="flex items-center gap-3 font-mono text-[13px]">
-                <span className="text-emerald-300">● Low H (&lt;1.2b)</span>
-                <span className="text-amber-300">● Mid H</span>
-                <span className="text-rose-300">● High H (&gt;2.8b)</span>
+                <span className="text-emerald-300">● {t("Low H (<1.2b)")}</span>
+                <span className="text-amber-300">● {t("Mid H")}</span>
+                <span className="text-rose-300">● {t("High H (>2.8b)")}</span>
                 {result && (
                   <span className="text-zinc-400">
                     {result.tokens_per_sec} tok/s ({result.device})
@@ -302,7 +303,7 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
               </div>
             ) : (
               <div className="text-xs text-zinc-500">
-                Select a trained checkpoint and click Generate to inspect token probabilities.
+                {t("Select a trained checkpoint and click Generate to inspect token probabilities.")}
               </div>
             )}
           </div>
@@ -313,7 +314,7 @@ export function PlaygroundView({ initialCheckpointDir }: PlaygroundViewProps) {
               <div className="mb-3 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-semibold text-zinc-300">
-                    Step #{selectedTokIdx + 1} Token Distribution
+                    {t("Step #{step} Token Distribution", { step: selectedTokIdx + 1 })}
                   </span>
                   <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-xs text-[#dfb86c]">
                     {JSON.stringify(activeToken.text)} (id={activeToken.token_id})

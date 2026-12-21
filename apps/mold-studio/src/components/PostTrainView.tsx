@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { api } from "../api";
+import { useI18n } from "../i18n";
 import type {
   CheckpointInfo,
   PostTrainResult,
@@ -28,6 +29,7 @@ function PostTrainCurve({
   metrics: PostTrainStepMetric[];
   method: "sft" | "dpo" | "grpo";
 }) {
+  const { t } = useI18n();
   if (metrics.length === 0) return null;
   const w = 520;
   const h = 160;
@@ -51,7 +53,7 @@ function PostTrainCurve({
     <div className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-3.5">
       <div className="mb-2 flex items-center justify-between">
         <span className="text-xs font-semibold text-zinc-300">
-          {method.toUpperCase()} Loss Trajectory
+          {t("{method} Loss Trajectory", { method: method.toUpperCase() })}
         </span>
         <span className="font-mono text-[13px] text-[#dfb86c]">
           {metrics[0].loss.toFixed(4)} → {metrics[metrics.length - 1].loss.toFixed(4)}
@@ -83,6 +85,7 @@ function PostTrainCurve({
 }
 
 export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainViewProps) {
+  const { t } = useI18n();
   const [checkpoints, setCheckpoints] = useState<CheckpointInfo[]>([]);
   const [selectedCkpt, setSelectedCkpt] = useState("");
   const [method, setMethod] = useState<"sft" | "dpo" | "grpo">("sft");
@@ -164,7 +167,7 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
         <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
           <span className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
             <Sparkles className="h-4 w-4 text-[#9aae9c]" />
-            Post-Training & Open-Weight Import
+            {t("Post-Training & Open-Weight Import")}
           </span>
           <button
             type="button"
@@ -177,14 +180,14 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
           <label className="block">
-            <span className="mb-1 block text-[14px] text-zinc-400">Base Checkpoint</span>
+            <span className="mb-1 block text-[14px] text-zinc-400">{t("Base Checkpoint")}</span>
             <select
               value={selectedCkpt}
               onChange={(e) => setSelectedCkpt(e.target.value)}
               className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100"
             >
               {checkpoints.length === 0 ? (
-                <option value="">No checkpoints — run Pretrain or Import HF</option>
+                <option value="">{t("No checkpoints. Run Pretrain or Import HF.")}</option>
               ) : (
                 checkpoints.map((c) => (
                   <option key={c.path} value={c.path}>
@@ -197,7 +200,7 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
 
           {/* Method Switcher */}
           <div>
-            <span className="mb-1 block text-[14px] text-zinc-400">Alignment Method</span>
+            <span className="mb-1 block text-[14px] text-zinc-400">{t("Alignment Method")}</span>
             <div className="grid grid-cols-3 gap-1">
               {(["sft", "dpo", "grpo"] as const).map((m) => (
                 <button
@@ -218,7 +221,7 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
 
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
-              <span className="mb-1 block text-[14px] text-zinc-400">Steps</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">{t("Steps")}</span>
               <input
                 type="number"
                 min={1}
@@ -229,7 +232,7 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
               />
             </label>
             <label className="block">
-              <span className="mb-1 block text-[14px] text-zinc-400">Learning Rate</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">{t("Learning Rate")}</span>
               <input
                 type="number"
                 step={0.0002}
@@ -242,7 +245,7 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
 
           <div className="grid grid-cols-3 gap-2">
             <label className="block">
-              <span className="mb-1 block text-[14px] text-zinc-400">LoRA Rank</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">{t("LoRA Rank")}</span>
               <input
                 type="number"
                 min={0}
@@ -253,7 +256,7 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
               />
             </label>
             <label className="block">
-              <span className="mb-1 block text-[14px] text-zinc-400">LoRA Alpha</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">{t("LoRA Alpha")}</span>
               <input
                 type="number"
                 min={1}
@@ -263,7 +266,7 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
               />
             </label>
             <label className="block">
-              <span className="mb-1 block text-[14px] text-zinc-400">Device</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">{t("Device")}</span>
               <select
                 value={device}
                 onChange={(e) => setDevice(e.target.value as "auto" | "cuda" | "mps" | "cpu")}
@@ -279,7 +282,7 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
 
           {method === "dpo" && (
             <label className="block">
-              <span className="mb-1 block text-[14px] text-zinc-400">DPO Beta (β)</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">{t("DPO Beta (β)")}</span>
               <input
                 type="number"
                 step={0.05}
@@ -292,7 +295,7 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
 
           {method === "grpo" && (
             <label className="block">
-              <span className="mb-1 block text-[14px] text-zinc-400">GRPO Group Rollouts (G)</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">{t("GRPO Group Rollouts (G)")}</span>
               <input
                 type="number"
                 min={2}
@@ -311,19 +314,19 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
             className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#7d9180] py-2 text-xs font-semibold text-white transition hover:bg-[#9aae9c] disabled:opacity-40"
           >
             {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-            Run {loraRank > 0 ? `LoRA-${method.toUpperCase()}` : `Full ${method.toUpperCase()}`}
+            {t("Run {mode}", { mode: loraRank > 0 ? `LoRA-${method.toUpperCase()}` : `Full ${method.toUpperCase()}` })}
           </button>
 
           {/* Hugging Face Open-Weight Importer */}
           <div className="space-y-2 border-t border-zinc-800 pt-3">
             <div className="text-[14px] font-semibold text-zinc-400">
-              Import HF Open-Weight (`source: pretrained`)
+              {t("Import HF Open-Weight (`source: pretrained`)")}
             </div>
             <input
               type="text"
               value={hfSource}
               onChange={(e) => setHfSource(e.target.value)}
-              placeholder="Local HF dir or repo (Llama / Qwen / Mistral)"
+              placeholder={t("Local HF dir or repo (Llama / Qwen / Mistral)")}
               className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-[#bd8f3a]"
             />
             <button
@@ -337,12 +340,12 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
               ) : (
                 <Download className="h-3.5 w-3.5" />
               )}
-              Import into Mold Checkpoint
+              {t("Import into Mold Checkpoint")}
             </button>
             {importRes && (
               <div className="space-y-1.5">
                 <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-2 font-mono text-[13px] text-emerald-200">
-                  Imported {importRes.architecture_name} ({importRes.mapped_tensors} tensors)
+                  {t("Imported {name} ({count} tensors)", { name: importRes.architecture_name, count: importRes.mapped_tensors })}
                 </div>
                 {importRes.warnings && importRes.warnings.length > 0 && (
                   <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 font-mono text-[13px] text-amber-200">
@@ -368,12 +371,12 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
         <div className="mx-auto w-full max-w-4xl space-y-5">
           <div>
             <h2 className="text-base font-semibold text-zinc-100">
-              Post-Training Workbench (Native LoRA · SFT · DPO · GRPO)
+              {t("Post-Training Workbench (Native LoRA · SFT · DPO · GRPO)")}
             </h2>
             <p className="mt-0.5 text-xs text-zinc-400">
-              Fine-tune any from-scratch or imported open-weight checkpoint. LoRA automatically saves
-              both <code className="text-[#b8c7b9]">adapter.safetensors</code> and a lossless merged
-              checkpoint.
+              {t("Fine-tune any from-scratch or imported open-weight checkpoint. LoRA automatically saves both")}{" "}
+              <code className="text-[#b8c7b9]">adapter.safetensors</code>{" "}
+              {t("and a lossless merged checkpoint.")}
             </p>
           </div>
 
@@ -384,7 +387,7 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
                   <CheckCircle2 className="h-5 w-5 text-emerald-400" />
                   <div>
                     <div className="text-sm font-semibold text-emerald-200">
-                      {result.method.toUpperCase()} Complete ({result.elapsed_sec}s on {result.device})
+                      {t("{method} Complete ({sec}s on {device})", { method: result.method.toUpperCase(), sec: result.elapsed_sec, device: result.device })}
                     </div>
                     <div className="font-mono text-[14px] text-zinc-300">
                       {result.checkpoint_dir}
@@ -397,14 +400,14 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
                     onClick={() => onCompareInEval(selectedCkpt, result.checkpoint_dir)}
                     className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-[#bd8f3a]/60"
                   >
-                    Regression Diff
+                    {t("Regression Diff")}
                   </button>
                   <button
                     type="button"
                     onClick={() => onOpenPlayground(result.checkpoint_dir)}
                     className="flex items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
                   >
-                    Playground
+                    {t("Playground")}
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 </div>
@@ -413,35 +416,35 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
               <div className="grid grid-cols-4 gap-3">
                 {[
                   {
-                    label: "Loss Change",
+                    label: t("Loss Change"),
                     value: `${result.initial_loss.toFixed(3)} → ${result.final_loss.toFixed(3)}`,
-                    sub: `${result.steps_completed} steps`,
+                    sub: t("{count} steps", { count: result.steps_completed }),
                   },
                   {
                     label:
                       result.method === "dpo"
-                        ? "Reward Margin"
+                        ? t("Reward Margin")
                         : result.method === "grpo"
-                          ? "Mean Reward"
-                          : "Mode",
+                          ? t("Mean Reward")
+                          : t("Mode"),
                     value:
                       result.method === "sft"
-                        ? "Masked CE"
+                        ? t("Masked CE")
                         : result.final_aux_metric.toFixed(3),
                     sub:
                       result.method === "grpo" && result.metrics.length > 0
                         ? `KL=${result.metrics[result.metrics.length - 1].kl_div?.toFixed(4)}`
-                        : "final step",
+                        : t("final step"),
                   },
                   {
-                    label: "LoRA Trainable",
+                    label: t("LoRA Trainable"),
                     value: result.lora ? `${result.lora.trainable_pct.toFixed(2)}%` : "100%",
                     sub: result.lora
-                      ? `r=${result.lora.rank} (${result.lora.adapted_modules} layers)`
-                      : "Full fine-tuning",
+                      ? t("r={rank} ({modules} layers)", { rank: result.lora.rank, modules: result.lora.adapted_modules })
+                      : t("Full fine-tuning"),
                   },
                   {
-                    label: "Device / Time",
+                    label: t("Device / Time"),
                     value: `${result.elapsed_sec}s`,
                     sub: result.device,
                   },
@@ -465,7 +468,7 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
             </>
           ) : (
             <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-zinc-800 bg-[#1a1d19]/50 text-xs text-zinc-500">
-              Select a checkpoint on the left and run LoRA-SFT, DPO, or GRPO to view alignment curves.
+              {t("Select a checkpoint on the left and run LoRA-SFT, DPO, or GRPO to view alignment curves.")}
             </div>
           )}
         </div>

@@ -10,6 +10,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { api } from "../api";
+import { useI18n } from "../i18n";
 import { fmtBytes, fmtNum } from "../format";
 import type {
   ArchitectureSpec,
@@ -26,10 +27,11 @@ interface TrainWorkbenchViewProps {
 }
 
 function LossChart({ metrics }: { metrics: TrainStepEvent[] }) {
+  const { t } = useI18n();
   if (metrics.length === 0) {
     return (
       <div className="flex h-44 items-center justify-center rounded-xl border border-zinc-800 bg-[#1a1d19] text-xs text-zinc-500">
-        Start a pretraining run to stream live Train / Val loss curves.
+        {t("Start a pretraining run to stream live Train / Val loss curves.")}
       </div>
     );
   }
@@ -69,16 +71,16 @@ function LossChart({ metrics }: { metrics: TrainStepEvent[] }) {
     <div className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-3.5">
       <div className="mb-2 flex items-center justify-between">
         <span className="text-xs font-semibold text-zinc-300">
-          Training & Validation Loss
+          {t("Training & Validation Loss")}
         </span>
         <div className="flex items-center gap-3 font-mono text-[13px]">
           <span className="flex items-center gap-1 text-[#dfb86c]">
             <span className="h-2 w-2 rounded-full bg-[#d2a148]" />
-            train_loss
+            {t("train_loss")}
           </span>
           <span className="flex items-center gap-1 text-amber-300">
             <span className="h-2 w-2 rounded-full bg-amber-400" />
-            val_loss
+            {t("val_loss")}
           </span>
         </div>
       </div>
@@ -156,6 +158,7 @@ function LossChart({ metrics }: { metrics: TrainStepEvent[] }) {
 }
 
 function LrAndGradChart({ metrics }: { metrics: TrainStepEvent[] }) {
+  const { t } = useI18n();
   if (metrics.length === 0) return null;
 
   const w = 520;
@@ -180,7 +183,7 @@ function LrAndGradChart({ metrics }: { metrics: TrainStepEvent[] }) {
     <div className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-3.5">
       <div className="mb-1.5 flex items-center justify-between">
         <span className="text-xs font-semibold text-zinc-300">
-          Learning Rate Schedule
+          {t("Learning Rate Schedule")}
         </span>
         <span className="font-mono text-[13px] text-[#b8c7b9]">
           peak {maxLr.toExponential(1)}
@@ -221,6 +224,7 @@ export function TrainWorkbenchView({
   initialDatasetPath,
   onOpenPlayground,
 }: TrainWorkbenchViewProps) {
+  const { t } = useI18n();
   const [runName, setRunName] = useState(() => `${spec.name}-pretrain`);
   const [datasets, setDatasets] = useState<CollectedDatasetInfo[]>([]);
   const [selectedDataset, setSelectedDataset] = useState<string>(initialDatasetPath ?? "");
@@ -330,12 +334,12 @@ export function TrainWorkbenchView({
       <aside className="flex w-88 shrink-0 flex-col border-r border-zinc-800 bg-[#151814]">
         <div className="flex items-center gap-2 border-b border-zinc-800 px-4 py-3 text-xs font-semibold text-zinc-200">
           <Activity className="h-4 w-4 text-[#d2a148]" />
-          From-Scratch Pretrain Config
+          {t("From-Scratch Pretrain Config")}
         </div>
 
         <div className="flex-1 space-y-3.5 overflow-y-auto p-4">
           <label className="block">
-            <span className="mb-1 block text-[14px] text-zinc-400">Run Name</span>
+            <span className="mb-1 block text-[14px] text-zinc-400">{t("Run Name")}</span>
             <input
               type="text"
               value={runName}
@@ -345,13 +349,13 @@ export function TrainWorkbenchView({
           </label>
 
           <label className="block">
-            <span className="mb-1 block text-[14px] text-zinc-400">Training Corpus</span>
+            <span className="mb-1 block text-[14px] text-zinc-400">{t("Training Corpus")}</span>
             <select
               value={selectedDataset}
               onChange={(e) => setSelectedDataset(e.target.value)}
               className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100"
             >
-              <option value="">Built-in EN/KO/Code Starter Corpus</option>
+              <option value="">{t("Built-in EN/KO/Code Starter Corpus")}</option>
               {datasets.map((ds) => (
                 <option key={ds.path} value={ds.path}>
                   {ds.name} ({ds.num_docs} docs, {ds.source})
@@ -371,12 +375,12 @@ export function TrainWorkbenchView({
               />
               <div>
                 <div className="text-xs font-medium text-[#e9d1a0]">
-                  Local Smoke-Test Scale (2L · d=128)
+                  {t("Local Smoke-Test Scale (2L · d=128)")}
                 </div>
                 <div className="mt-0.5 text-[13px] leading-snug text-zinc-400">
-                  Preserves exact Mixer (Attn/MLA/SSM) & FFN (Dense/MoE) types from{" "}
-                  <span className="font-mono text-zinc-300">{spec.name}</span> for fast local Mac
-                  prototyping. Uncheck to train exact dimensions.
+                  {t("Preserves exact Mixer (Attn/MLA/SSM) & FFN (Dense/MoE) types from")}{" "}
+                  <span className="font-mono text-zinc-300">{spec.name}</span>{" "}
+                  {t("for fast local Mac prototyping. Uncheck to train exact dimensions.")}
                 </div>
               </div>
             </label>
@@ -384,7 +388,7 @@ export function TrainWorkbenchView({
 
           {/* Execution Backend Selector */}
           <div className="space-y-1">
-            <span className="block text-[14px] text-zinc-400">Training Backend</span>
+            <span className="block text-[14px] text-zinc-400">{t("Training Backend")}</span>
             <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
@@ -415,7 +419,7 @@ export function TrainWorkbenchView({
 
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
-              <span className="mb-1 block text-[14px] text-zinc-400">Max Steps</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">{t("Max Steps")}</span>
               <input
                 type="number"
                 min={5}
@@ -426,7 +430,7 @@ export function TrainWorkbenchView({
               />
             </label>
             <label className="block">
-              <span className="mb-1 block text-[14px] text-zinc-400">Seq Len</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">{t("Seq Len")}</span>
               <input
                 type="number"
                 min={16}
@@ -441,7 +445,7 @@ export function TrainWorkbenchView({
 
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
-              <span className="mb-1 block text-[14px] text-zinc-400">Micro Batch</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">{t("Micro Batch")}</span>
               <input
                 type="number"
                 min={1}
@@ -452,7 +456,7 @@ export function TrainWorkbenchView({
               />
             </label>
             <label className="block">
-              <span className="mb-1 block text-[14px] text-zinc-400">Learning Rate</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">{t("Learning Rate")}</span>
               <input
                 type="number"
                 step={0.0005}
@@ -465,7 +469,7 @@ export function TrainWorkbenchView({
 
           <div className="grid grid-cols-3 gap-2">
             <label className="block">
-              <span className="mb-1 block text-[14px] text-zinc-400">Schedule</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">{t("Schedule")}</span>
               <select
                 value={schedule}
                 onChange={(e) => setSchedule(e.target.value as "wsd" | "cosine" | "constant")}
@@ -477,7 +481,7 @@ export function TrainWorkbenchView({
               </select>
             </label>
             <label className="block">
-              <span className="mb-1 block text-[14px] text-zinc-400">Device</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">{t("Device")}</span>
               <select
                 value={device}
                 onChange={(e) => setDevice(e.target.value as "auto" | "cuda" | "mps" | "cpu")}
@@ -490,7 +494,7 @@ export function TrainWorkbenchView({
               </select>
             </label>
             <label className="block">
-              <span className="mb-1 block text-[14px] text-zinc-400">Vocab</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">{t("Vocab")}</span>
               <select
                 value={vocabSize}
                 onChange={(e) => setVocabSize(Number(e.target.value))}
@@ -516,7 +520,7 @@ export function TrainWorkbenchView({
           </div>
 
           <label className="flex cursor-pointer items-center justify-between rounded-md border border-zinc-800 bg-zinc-950/60 px-2.5 py-1.5">
-            <span className="text-xs text-zinc-300">Auto-Export GGUF v3 (FP16)</span>
+            <span className="text-xs text-zinc-300">{t("Auto-Export GGUF v3 (FP16)")}</span>
             <input
               type="checkbox"
               checked={exportGguf}
@@ -527,13 +531,13 @@ export function TrainWorkbenchView({
 
           <label className="block">
             <span className="mb-1 block text-[14px] text-zinc-400">
-              Extra Training Text (optional; appends to selected corpus)
+              {t("Extra Training Text (optional; appends to selected corpus)")}
             </span>
             <textarea
               rows={3}
               value={corpusText}
               onChange={(e) => setCorpusText(e.target.value)}
-              placeholder="Optional custom training text…"
+              placeholder={t("Optional custom training text…")}
               className="w-full resize-none rounded-md border border-zinc-800 bg-zinc-950 p-2 font-mono text-xs text-zinc-200 outline-none focus:border-[#bd8f3a]"
             />
           </label>
@@ -545,7 +549,7 @@ export function TrainWorkbenchView({
               className="flex w-full items-center justify-center gap-2 rounded-lg border border-rose-500/50 bg-rose-500/15 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/25"
             >
               <Square className="h-3.5 w-3.5" />
-              Stop & Save Checkpoint
+              {t("Stop & Save Checkpoint")}
             </button>
           ) : (
             <button
@@ -555,7 +559,7 @@ export function TrainWorkbenchView({
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#bd8f3a] py-2 text-xs font-semibold text-zinc-950 transition hover:bg-[#d2a148] disabled:opacity-50"
             >
               {starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-              Start From-Scratch Build
+              {t("Start From-Scratch Build")}
             </button>
           )}
 
@@ -582,8 +586,8 @@ export function TrainWorkbenchView({
                 <div>
                   <div className="text-sm font-semibold text-zinc-100">
                     {status?.state === "idle" || !status
-                      ? "Ready to Pretrain From Scratch"
-                      : `${status.run_name} — ${status.state.toUpperCase()}`}
+                      ? t("Ready to Pretrain From Scratch")
+                      : `${status.run_name}: ${status.state.toUpperCase()}`}
                   </div>
                   <div className="font-mono text-[14px] text-zinc-400">
                     {status?.device ? `device=${status.device} · precision=${status.precision}` : ""}
@@ -599,7 +603,7 @@ export function TrainWorkbenchView({
                   onClick={() => onOpenPlayground(status.checkpoint_dir as string)}
                   className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400"
                 >
-                  Open in Playground
+                  {t("Open in Playground")}
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               )}
@@ -623,27 +627,27 @@ export function TrainWorkbenchView({
           <div className="grid grid-cols-4 gap-3">
             {[
               {
-                label: "Step Progress",
+                label: t("Step Progress"),
                 value: status ? `${status.step} / ${status.max_steps}` : "0 / 0",
-                sub: latest ? `${latest.elapsed_sec.toFixed(1)}s elapsed` : "—",
+                sub: latest ? t("{sec}s elapsed", { sec: latest.elapsed_sec.toFixed(1) }) : "-",
               },
               {
-                label: "Train / Val Loss",
-                value: latest ? latest.train_loss.toFixed(4) : "—",
+                label: t("Train / Val Loss"),
+                value: latest ? latest.train_loss.toFixed(4) : "-",
                 sub:
                   latest?.val_loss !== null && latest?.val_loss !== undefined
                     ? `val ${latest.val_loss.toFixed(4)}`
-                    : "pending eval",
+                    : t("pending eval"),
               },
               {
-                label: "Throughput",
-                value: latest ? `${fmtNum(latest.tokens_per_sec, 1)} tok/s` : "—",
-                sub: latest ? `${fmtNum(latest.tokens_seen, 1)} tokens seen` : "—",
+                label: t("Throughput"),
+                value: latest ? `${fmtNum(latest.tokens_per_sec, 1)} tok/s` : "-",
+                sub: latest ? t("{tokens} tokens seen", { tokens: fmtNum(latest.tokens_seen, 1) }) : "-",
               },
               {
-                label: "Grad Norm / LR",
-                value: latest ? latest.grad_norm.toFixed(2) : "—",
-                sub: latest ? `lr ${latest.lr.toExponential(1)}` : "—",
+                label: t("Grad Norm / LR"),
+                value: latest ? latest.grad_norm.toFixed(2) : "-",
+                sub: latest ? `lr ${latest.lr.toExponential(1)}` : "-",
               },
             ].map((k) => (
               <div key={k.label} className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-3">
@@ -667,7 +671,7 @@ export function TrainWorkbenchView({
             <div className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-3.5">
               <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-zinc-300">
                 <Package className="h-3.5 w-3.5 text-emerald-400" />
-                Built Artifacts
+                {t("Built Artifacts")}
               </div>
               <div className="space-y-1.5 font-mono text-xs">
                 {status.exports.map((exp) => (
@@ -682,7 +686,7 @@ export function TrainWorkbenchView({
                       {exp.output_path}
                     </span>
                     <span className="ml-3 shrink-0 text-zinc-400">
-                      {fmtBytes(exp.size_bytes)} · {exp.tensor_count} tensors
+                      {fmtBytes(exp.size_bytes)} · {t("{count} tensors", { count: exp.tensor_count })}
                     </span>
                   </div>
                 ))}
@@ -694,7 +698,7 @@ export function TrainWorkbenchView({
           {samples.length > 0 && (
             <div className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-3.5">
               <div className="mb-2 text-xs font-semibold text-zinc-300">
-                Live Checkpoint Samples
+                {t("Live Checkpoint Samples")}
               </div>
               <div className="space-y-2">
                 {samples.slice(-5).map((s) => (

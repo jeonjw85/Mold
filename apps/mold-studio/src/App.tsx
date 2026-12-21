@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { useI18n } from "./i18n";
 import { ActivityRail, type WorkspaceTab } from "./components/ActivityRail";
 import { ArchitectureCanvas } from "./components/ArchitectureCanvas";
 import { CodeView } from "./components/CodeView";
@@ -38,6 +39,7 @@ const DEFAULT_SIM: TrainingSimConfig = {
 };
 
 export function App() {
+  const { t } = useI18n();
   const [spec, setSpec] = useState<ArchitectureSpec | null>(null);
   const [archFile, setArchFile] = useState<string | null>(null);
   const [presets, setPresets] = useState<PresetSummary[]>([]);
@@ -250,18 +252,18 @@ export function App() {
       <div className="flex h-full flex-col items-center justify-center bg-[#10120f] p-6 text-center">
         <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-6">
           <div className="text-sm font-semibold text-rose-300">
-            Could not connect to Mold Server
+            {t("Could not connect to Mold Server")}
           </div>
           <div className="mt-2 font-mono text-xs text-zinc-300">{bootError}</div>
           <div className="mt-3 font-mono text-[14px] text-zinc-400">
-            Start the backend with: uv run mold studio
+            {t("Start the backend with: uv run mold studio")}
           </div>
           <button
             type="button"
             onClick={() => setBootAttempt((n) => n + 1)}
             className="mt-4 rounded-md border border-rose-400/40 bg-rose-500/20 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/30"
           >
-            Retry Connection
+            {t("Retry Connection")}
           </button>
         </div>
       </div>
@@ -271,7 +273,7 @@ export function App() {
   if (!spec) {
     return (
       <div className="flex h-full items-center justify-center bg-[#10120f] font-mono text-xs text-zinc-400">
-        Initializing Mold Studio…
+        {t("Initializing Mold Studio…")}
       </div>
     );
   }

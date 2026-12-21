@@ -14,6 +14,7 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import { Plus, Repeat, Settings2 } from "lucide-react";
+import { useI18n } from "../i18n";
 import { fmtNum } from "../format";
 import type {
   ArchitectureSpec,
@@ -29,6 +30,7 @@ interface EmbeddingNodeData extends Record<string, unknown> {
 }
 
 function EmbeddingNode({ data }: NodeProps<Node<EmbeddingNodeData>>) {
+  const { t } = useI18n();
   const { spec, selectedTarget, onSelect } = data;
   const active = selectedTarget.kind === "embedding" || selectedTarget.kind === "global";
   const embParams =
@@ -46,10 +48,10 @@ function EmbeddingNode({ data }: NodeProps<Node<EmbeddingNodeData>>) {
     >
       <div className="flex items-center justify-between">
         <span className="text-[13px] font-semibold text-[#d2a148]">
-          Input Embedding
+          {t("Input Embedding")}
         </span>
         <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[13px] text-zinc-300 tabular-nums">
-          {fmtNum(embParams)} params
+          {fmtNum(embParams)} {t("params")}
         </span>
       </div>
       <div className="mt-1.5 flex items-baseline justify-between">
@@ -68,7 +70,7 @@ function EmbeddingNode({ data }: NodeProps<Node<EmbeddingNodeData>>) {
         </span>
         {spec.tie_word_embeddings && (
           <span className="rounded border border-[#7d9180]/40 bg-[#7d9180]/10 px-1.5 py-0.5 font-mono text-[#b8c7b9]">
-            weight-tied
+            {t("weight-tied")}
           </span>
         )}
       </div>
@@ -144,6 +146,7 @@ interface StageNodeData extends Record<string, unknown> {
 }
 
 function StageNode({ data }: NodeProps<Node<StageNodeData>>) {
+  const { t } = useI18n();
   const { stage, stageIdx, dModel, selectedTarget, onSelect, onAddBlock } = data;
   const stageSelected =
     selectedTarget.kind === "stage" && selectedTarget.stageIdx === stageIdx;
@@ -175,7 +178,7 @@ function StageNode({ data }: NodeProps<Node<StageNodeData>>) {
           </span>
         </div>
         <span className="font-mono text-[13px] text-zinc-400 tabular-nums">
-          {stage.repeat * stage.blocks.length} layers
+          {t("{count} layers", { count: stage.repeat * stage.blocks.length })}
         </span>
       </div>
 
@@ -235,7 +238,7 @@ function StageNode({ data }: NodeProps<Node<StageNodeData>>) {
           className="flex w-full items-center justify-center gap-1 rounded-md border border-dashed border-zinc-700 py-1.5 text-[14px] text-zinc-400 transition hover:border-[#bd8f3a]/60 hover:bg-[#bd8f3a]/5 hover:text-[#dfb86c]"
         >
           <Plus className="h-3 w-3" />
-          Add Block to Cycle
+          {t("Add Block to Cycle")}
         </button>
       </div>
 
@@ -338,6 +341,7 @@ export function ArchitectureCanvas({
   onAddStage,
   onAddBlock,
 }: ArchitectureCanvasProps) {
+  const { t } = useI18n();
   const { nodes, edges } = useMemo(() => {
     const builtNodes: Node[] = [];
     const builtEdges: BuiltInEdge[] = [];
@@ -390,7 +394,7 @@ export function ArchitectureCanvas({
       position: { x: 100, y },
       draggable: false,
       data: {
-        title: "Final Normalization",
+        title: t("Final Normalization"),
         subtitle: `${spec.final_norm.type === "rms_norm" ? "RMSNorm" : "LayerNorm"} (eps=${spec.final_norm.eps})`,
         badge: `d=${spec.d_model}`,
         target: { kind: "final_norm" },
@@ -416,9 +420,9 @@ export function ArchitectureCanvas({
       position: { x: 100, y },
       draggable: false,
       data: {
-        title: "LM Head Projection",
-        subtitle: `${spec.d_model} → ${spec.vocab_size.toLocaleString()} logits`,
-        badge: spec.tie_word_embeddings ? "TIED" : `${fmtNum(spec.d_model * spec.vocab_size)}`,
+        title: t("LM Head Projection"),
+        subtitle: `${spec.d_model} → ${spec.vocab_size.toLocaleString()} ${t("logits")}`,
+        badge: spec.tie_word_embeddings ? t("TIED") : `${fmtNum(spec.d_model * spec.vocab_size)}`,
         target: { kind: "lm_head" },
         selectedTarget,
         onSelect,
@@ -448,7 +452,7 @@ export function ArchitectureCanvas({
         pathOptions: { offset: 76, borderRadius: 16 },
         zIndex: 20,
         animated: true,
-        label: "tied weights",
+        label: t("tied weights"),
         labelStyle: { fill: "#dfb86c", fontSize: 10, fontFamily: "monospace" },
         labelBgStyle: { fill: "#1a1d19", fillOpacity: 0.96 },
         labelBgPadding: [7, 3],
@@ -458,7 +462,7 @@ export function ArchitectureCanvas({
     }
 
     return { nodes: builtNodes, edges: builtEdges };
-  }, [spec, selectedTarget, onSelect, onAddBlock]);
+  }, [spec, selectedTarget, onSelect, onAddBlock, t]);
 
   const layoutKey = `${spec.name}:${spec.stages.map((s) => s.blocks.length).join(",")}:${spec.tie_word_embeddings}`;
 
@@ -484,7 +488,7 @@ export function ArchitectureCanvas({
             className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-[#1a1d19]/95 px-2.5 py-1.5 text-xs font-medium text-zinc-200 shadow-sm backdrop-blur transition hover:border-[#bd8f3a]/60 hover:text-[#dfb86c]"
           >
             <Plus className="h-3.5 w-3.5" />
-            Add Stage
+            {t("Add Stage")}
           </button>
           <button
             type="button"
@@ -492,7 +496,7 @@ export function ArchitectureCanvas({
             className="flex items-center gap-1.5 rounded-md border border-zinc-800 bg-[#1a1d19]/90 px-2.5 py-1.5 text-xs text-zinc-400 shadow-sm backdrop-blur transition hover:border-zinc-600 hover:text-zinc-200"
           >
             <Settings2 className="h-3.5 w-3.5 text-zinc-400" />
-            Global Config
+            {t("Global Config")}
           </button>
         </Panel>
       </ReactFlow>

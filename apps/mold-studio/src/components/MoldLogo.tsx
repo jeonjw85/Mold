@@ -3,7 +3,7 @@ interface MoldLogoProps {
 }
 
 /**
- * Mold brand mark — two mirrored precision casting-die halves framing a central core
+ * Mold brand mark: two mirrored precision casting-die halves framing a central core
  * to form a stark architectural "M". Pure monochrome geometry, no gradients.
  */
 export function MoldLogo({ className = "h-7 w-7" }: MoldLogoProps) {
@@ -15,17 +15,6 @@ export function MoldLogo({ className = "h-7 w-7" }: MoldLogoProps) {
       className={className}
       aria-hidden="true"
     >
-      {/* Matte machined housing */}
-      <rect
-        x="0.75"
-        y="0.75"
-        width="26.5"
-        height="26.5"
-        rx="6"
-        fill="#1d201c"
-        stroke="#3a4036"
-        strokeWidth="1.25"
-      />
       {/* Left die half */}
       <path
         d="M6.25 21.25V6.75H10.25L13.35 12.1V16.15L9.75 10.35V21.25H6.25Z"

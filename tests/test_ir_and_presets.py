@@ -25,7 +25,7 @@ def test_mold_core_has_zero_torch_import() -> None:
 
 def test_presets_roundtrip_json(tmp_path: Path) -> None:
     presets = list_presets()
-    assert len(presets) == 5
+    assert len(presets) == 6
     for spec in presets:
         out = spec.save_json(tmp_path / f"{spec.name}.json")
         reloaded = ArchitectureSpec.from_json_file(out)

@@ -21,7 +21,7 @@ export function fmtBytes(bytes: number): string {
 }
 
 export function fmtHours(hours: number): string {
-  if (!Number.isFinite(hours)) return "—";
+  if (!Number.isFinite(hours)) return "-";
   if (hours >= 48) return `${(hours / 24).toFixed(1)}d`;
   if (hours >= 1) return `${hours.toFixed(1)}h`;
   return `${Math.max(1, Math.round(hours * 60))}m`;

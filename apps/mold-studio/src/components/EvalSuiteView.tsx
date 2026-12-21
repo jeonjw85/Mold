@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { BarChart3, CheckCircle2, Loader2, Play, RefreshCw, XCircle } from "lucide-react";
 import { api } from "../api";
+import { useI18n } from "../i18n";
 import type { CheckpointInfo, EvalReport, RegressionComparison } from "../types";
 
 interface EvalSuiteViewProps {
@@ -8,6 +9,7 @@ interface EvalSuiteViewProps {
 }
 
 export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
+  const { t } = useI18n();
   const [checkpoints, setCheckpoints] = useState<CheckpointInfo[]>([]);
   const [mode, setMode] = useState<"single" | "compare">(initialCompare ? "compare" : "single");
   const [candidateCkpt, setCandidateCkpt] = useState(initialCompare?.candidate ?? "");
@@ -75,7 +77,7 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
         <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
           <span className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
             <BarChart3 className="h-4 w-4 text-[#d2a148]" />
-            Evaluation & Regression
+            {t("Evaluation & Regression")}
           </span>
           <button
             type="button"
@@ -90,8 +92,8 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
           <div className="grid grid-cols-2 gap-1">
             {(
               [
-                { id: "single", label: "Single Eval" },
-                { id: "compare", label: "Regression Diff" },
+                { id: "single", label: t("Single Eval") },
+                { id: "compare", label: t("Regression Diff") },
               ] as const
             ).map((m) => (
               <button
@@ -111,7 +113,7 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
 
           {mode === "compare" && (
             <label className="block">
-              <span className="mb-1 block text-[14px] text-zinc-400">Base Checkpoint</span>
+              <span className="mb-1 block text-[14px] text-zinc-400">{t("Base Checkpoint")}</span>
               <select
                 value={baseCkpt}
                 onChange={(e) => setBaseCkpt(e.target.value)}
@@ -128,7 +130,7 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
 
           <label className="block">
             <span className="mb-1 block text-[14px] text-zinc-400">
-              {mode === "compare" ? "Candidate Checkpoint" : "Checkpoint"}
+              {mode === "compare" ? t("Candidate Checkpoint") : t("Checkpoint")}
             </span>
             <select
               value={candidateCkpt}
@@ -136,7 +138,7 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
               className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100"
             >
               {checkpoints.length === 0 ? (
-                <option value="">No checkpoints yet</option>
+                <option value="">{t("No checkpoints yet")}</option>
               ) : (
                 checkpoints.map((c) => (
                   <option key={c.path} value={c.path}>
@@ -148,7 +150,7 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
           </label>
 
           <label className="block">
-            <span className="mb-1 block text-[14px] text-zinc-400">Device</span>
+            <span className="mb-1 block text-[14px] text-zinc-400">{t("Device")}</span>
             <select
               value={device}
               onChange={(e) => setDevice(e.target.value as "auto" | "cuda" | "mps" | "cpu")}
@@ -168,7 +170,7 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
             className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#bd8f3a] py-2 text-xs font-semibold text-zinc-950 transition hover:bg-[#d2a148] disabled:opacity-40"
           >
             {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-            {mode === "compare" ? "Run Regression Diff" : "Run Evaluation Suite"}
+            {mode === "compare" ? t("Run Regression Diff") : t("Run Evaluation Suite")}
           </button>
 
           {error && (
@@ -184,11 +186,10 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
         <div className="mx-auto w-full max-w-4xl space-y-5">
           <div>
             <h2 className="text-base font-semibold text-zinc-100">
-              Perplexity, Bits-Per-Byte & Zero-Shot Log-Likelihood MCQ Suite
+              {t("Perplexity, Bits-Per-Byte & Zero-Shot Log-Likelihood MCQ Suite")}
             </h2>
             <p className="mt-0.5 text-xs text-zinc-400">
-              Measures length-normalized log-likelihood accuracy across EN/KO benchmarks and checks
-              for regressions between checkpoints.
+              {t("Measures length-normalized log-likelihood accuracy across EN/KO benchmarks and checks for regressions between checkpoints.")}
             </p>
           </div>
 
@@ -197,25 +198,25 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
               <div className="grid grid-cols-4 gap-3">
                 {[
                   {
-                    label: "Perplexity",
+                    label: t("Perplexity"),
                     value: singleReport.perplexity.toFixed(2),
                     sub: `loss=${singleReport.cross_entropy_loss.toFixed(4)}`,
                     cls: "text-[#dfb86c]",
                   },
                   {
-                    label: "Bits-Per-Byte",
+                    label: t("Bits-Per-Byte"),
                     value: `${singleReport.bits_per_byte.toFixed(3)}`,
                     sub: `${singleReport.eval_tokens} tok / ${singleReport.eval_bytes} B`,
                     cls: "text-[#b8c7b9]",
                   },
                   {
-                    label: "MCQ Accuracy",
+                    label: t("MCQ Accuracy"),
                     value: `${(singleReport.mcq_accuracy * 100).toFixed(1)}%`,
-                    sub: `${singleReport.mcq_correct} / ${singleReport.mcq_total} correct`,
+                    sub: t("{correct} / {total} correct", { correct: singleReport.mcq_correct, total: singleReport.mcq_total }),
                     cls: "text-emerald-300",
                   },
                   {
-                    label: "Runtime",
+                    label: t("Runtime"),
                     value: `${singleReport.elapsed_sec}s`,
                     sub: singleReport.device,
                     cls: "text-zinc-200",
@@ -238,7 +239,7 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
 
               <div className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-4">
                 <div className="mb-3 text-xs font-semibold text-zinc-300">
-                  MCQ Benchmark Breakdown
+                  {t("MCQ Benchmark Breakdown")}
                 </div>
                 <div className="divide-y divide-zinc-800/80 font-mono text-xs">
                   {singleReport.mcq_results.map((item) => (
@@ -282,27 +283,27 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
                 )}
                 <div className="text-sm font-semibold">
                   {diffReport.regressed
-                    ? "REGRESSION DETECTED vs Base Checkpoint"
-                    : "PASS — No Regression Detected"}
+                    ? t("REGRESSION DETECTED vs Base Checkpoint")
+                    : t("PASS: No Regression Detected")}
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 {[
                   {
-                    label: "Perplexity",
+                    label: t("Perplexity"),
                     vals: `${diffReport.base_perplexity.toFixed(2)} → ${diffReport.candidate_perplexity.toFixed(2)}`,
                     delta: `${diffReport.perplexity_delta >= 0 ? "+" : ""}${diffReport.perplexity_delta.toFixed(2)}`,
                     good: diffReport.perplexity_delta <= 0,
                   },
                   {
-                    label: "Bits-Per-Byte",
+                    label: t("Bits-Per-Byte"),
                     vals: `${diffReport.base_bpb.toFixed(3)} → ${diffReport.candidate_bpb.toFixed(3)}`,
                     delta: `${diffReport.bpb_delta >= 0 ? "+" : ""}${diffReport.bpb_delta.toFixed(3)}`,
                     good: diffReport.bpb_delta <= 0,
                   },
                   {
-                    label: "MCQ Accuracy",
+                    label: t("MCQ Accuracy"),
                     vals: `${(diffReport.base_mcq_accuracy * 100).toFixed(0)}% → ${(diffReport.candidate_mcq_accuracy * 100).toFixed(0)}%`,
                     delta: `${diffReport.mcq_accuracy_delta >= 0 ? "+" : ""}${(diffReport.mcq_accuracy_delta * 100).toFixed(1)}%`,
                     good: diffReport.mcq_accuracy_delta >= 0,
@@ -333,7 +334,7 @@ export function EvalSuiteView({ initialCompare }: EvalSuiteViewProps) {
 
           {!singleReport && !diffReport && (
             <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-zinc-800 bg-[#1a1d19]/50 text-xs text-zinc-500">
-              Select a checkpoint on the left and run the Evaluation Suite or Regression Diff.
+              {t("Select a checkpoint on the left and run the Evaluation Suite or Regression Diff.")}
             </div>
           )}
         </div>

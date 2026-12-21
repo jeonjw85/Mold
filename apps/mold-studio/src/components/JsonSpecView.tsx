@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Check, Loader2, RotateCcw, XCircle } from "lucide-react";
 import { api } from "../api";
+import { useI18n } from "../i18n";
 import type { ArchitectureSpec } from "../types";
 
 interface JsonSpecViewProps {
@@ -9,6 +10,7 @@ interface JsonSpecViewProps {
 }
 
 export function JsonSpecView({ spec, onApply }: JsonSpecViewProps) {
+  const { t } = useI18n();
   const [text, setText] = useState(() => JSON.stringify(spec, null, 2));
   const [parseError, setParseError] = useState<string | null>(null);
   const [validating, setValidating] = useState(false);
@@ -24,7 +26,7 @@ export function JsonSpecView({ spec, onApply }: JsonSpecViewProps) {
     try {
       const parsed: unknown = JSON.parse(text);
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        throw new Error("ArchitectureSpec JSON must be an object.");
+        throw new Error(t("ArchitectureSpec JSON must be an object."));
       }
       const validated = await api.validateSpec(parsed);
       setParseError(null);
@@ -42,7 +44,7 @@ export function JsonSpecView({ spec, onApply }: JsonSpecViewProps) {
     <div className="flex h-full flex-col bg-[#10120f]">
       <div className="flex items-center justify-between border-b border-zinc-800 bg-[#181b17] px-4 py-2">
         <span className="font-mono text-xs text-zinc-300">
-          arch.json (2-way synced ArchitectureSpec IR)
+          {t("arch.json (2-way synced ArchitectureSpec IR)")}
         </span>
         <div className="flex items-center gap-2">
           <button
@@ -54,7 +56,7 @@ export function JsonSpecView({ spec, onApply }: JsonSpecViewProps) {
             className="flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs text-zinc-300 hover:text-zinc-100"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Reset
+            {t("Reset")}
           </button>
           <button
             type="button"
@@ -67,7 +69,7 @@ export function JsonSpecView({ spec, onApply }: JsonSpecViewProps) {
             ) : (
               <Check className="h-3.5 w-3.5" />
             )}
-            {applied ? "Applied!" : validating ? "Validating…" : "Apply JSON"}
+            {applied ? t("Applied!") : validating ? t("Validating…") : t("Apply JSON")}
           </button>
         </div>
       </div>

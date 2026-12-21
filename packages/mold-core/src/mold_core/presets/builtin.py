@@ -209,7 +209,40 @@ def _deepseek_mla_300m() -> ArchitectureSpec:
     )
 
 
+def _blank() -> ArchitectureSpec:
+    """Minimal 1-layer starter skeleton for building an architecture from scratch."""
+    return ArchitectureSpec(
+        name="blank",
+        description="Blank starter skeleton (1L decoder) — configure dimensions and blocks from scratch",
+        vocab_size=32768,
+        max_seq_len=1024,
+        d_model=256,
+        tie_word_embeddings=True,
+        pos_encoding=PosEncodingConfig(type="rope", rope_theta=10000.0),
+        final_norm=NormConfig(type="rms_norm", eps=1e-6),
+        init=InitConfig(std=0.02, residual_scaling="gpt2"),
+        stages=[
+            BlockStage(
+                name="blocks",
+                repeat=1,
+                blocks=[
+                    BlockSpec(
+                        name="decoder",
+                        norm_position="pre",
+                        norm=NormConfig(type="rms_norm", eps=1e-6),
+                        mixer=AttentionMixer(
+                            n_heads=4, n_kv_heads=2, head_dim=64, bias=False, qk_norm=True
+                        ),
+                        ffn=DenseFfn(activation="swiglu", intermediate_size=704, bias=False),
+                    )
+                ],
+            )
+        ],
+    )
+
+
 PRESETS: dict[str, ArchitectureSpec] = {
+    "blank": _blank(),
     "gpt2-124m": _gpt2_124m(),
     "llama-150m": _llama_150m(),
     "deepseek-mla-300m": _deepseek_mla_300m(),

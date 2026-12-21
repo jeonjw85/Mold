@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Loader2, Play, Scissors, Sparkles } from "lucide-react";
 import { api } from "../api";
+import { useI18n } from "../i18n";
 import type { TokenizeInspection, TokenizerManifest } from "../types";
 
 const PILL_COLORS = [
@@ -28,6 +29,7 @@ const QUICK_SAMPLES = [
 ];
 
 export function TokenizerLabView() {
+  const { t } = useI18n();
   const [vocabSize, setVocabSize] = useState(1024);
   const [useSampleCorpus, setUseSampleCorpus] = useState(true);
   const [corpusText, setCorpusText] = useState("");
@@ -117,12 +119,12 @@ export function TokenizerLabView() {
       <aside className="flex w-88 shrink-0 flex-col border-r border-zinc-800 bg-[#151814]">
         <div className="flex items-center gap-2 border-b border-zinc-800 px-4 py-3 text-xs font-semibold text-zinc-200">
           <Scissors className="h-4 w-4 text-[#d2a148]" />
-          Byte-Level BPE Trainer
+          {t("Byte-Level BPE Trainer")}
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
           <label className="block">
-            <span className="mb-1.5 block text-xs text-zinc-400">Target Vocab Size</span>
+            <span className="mb-1.5 block text-xs text-zinc-400">{t("Target Vocab Size")}</span>
             <select
               value={vocabSize}
               onChange={(e) => setVocabSize(Number(e.target.value))}
@@ -130,14 +132,14 @@ export function TokenizerLabView() {
             >
               {[512, 1024, 2048, 4096, 8192, 16384].map((v) => (
                 <option key={v} value={v}>
-                  {v.toLocaleString()} tokens
+                  {t("{count} tokens", { count: v.toLocaleString() })}
                 </option>
               ))}
             </select>
           </label>
 
           <label className="flex cursor-pointer items-center justify-between rounded-md border border-zinc-800 bg-zinc-950/60 px-3 py-2">
-            <span className="text-xs text-zinc-300">Include Built-in EN/KO/Code Corpus</span>
+            <span className="text-xs text-zinc-300">{t("Include Built-in EN/KO/Code Corpus")}</span>
             <input
               type="checkbox"
               checked={useSampleCorpus}
@@ -148,13 +150,13 @@ export function TokenizerLabView() {
 
           <label className="block">
             <span className="mb-1.5 block text-xs text-zinc-400">
-              Custom Corpus Text (optional, separated by blank lines)
+              {t("Custom Corpus Text (optional, separated by blank lines)")}
             </span>
             <textarea
               rows={8}
               value={corpusText}
               onChange={(e) => setCorpusText(e.target.value)}
-              placeholder="Paste domain text, Korean documents, or code snippets to train custom BPE merges…"
+              placeholder={t("Paste domain text, Korean documents, or code snippets to train custom BPE merges…")}
               className="w-full resize-none rounded-md border border-zinc-800 bg-zinc-950 p-2.5 font-mono text-xs text-zinc-200 outline-none focus:border-[#bd8f3a]"
             />
           </label>
@@ -166,21 +168,20 @@ export function TokenizerLabView() {
             className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#bd8f3a] py-2 text-xs font-semibold text-zinc-950 transition hover:bg-[#d2a148] disabled:opacity-50"
           >
             {training ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-            {training ? "Training BPE Tokenizer…" : "Train BPE Tokenizer"}
+            {training ? t("Training BPE Tokenizer…") : t("Train BPE Tokenizer")}
           </button>
 
           {manifest && (
             <div className="space-y-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 font-mono text-[14px]">
               <div className="flex items-center gap-1.5 font-sans text-xs font-semibold text-emerald-300">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                Active Tokenizer Ready
+                {t("Active Tokenizer Ready")}
               </div>
               <div className="text-zinc-300">
-                Vocab: {manifest.actual_vocab_size.toLocaleString()} /{" "}
-                {manifest.vocab_size.toLocaleString()}
+                {t("Vocab: {actual} / {target}", { actual: manifest.actual_vocab_size.toLocaleString(), target: manifest.vocab_size.toLocaleString() })}
               </div>
               <div className="text-zinc-400">
-                Special: {manifest.special_tokens.join(" ")}
+                {t("Special:")} {manifest.special_tokens.join(" ")}
               </div>
               <div className="truncate text-[13px] text-zinc-500">
                 SHA-256: {manifest.sha256.slice(0, 20)}…
@@ -202,11 +203,10 @@ export function TokenizerLabView() {
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-base font-semibold text-zinc-100">
-                Token Boundary & Fertility Inspector
+                {t("Token Boundary & Fertility Inspector")}
               </h2>
               <p className="mt-0.5 text-xs text-zinc-400">
-                Measure subword fragmentation, Korean/English compression ratio (bytes/token), and
-                exact token boundaries in real time.
+                {t("Measure subword fragmentation, Korean/English compression ratio (bytes/token), and exact token boundaries in real time.")}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
@@ -218,7 +218,7 @@ export function TokenizerLabView() {
                   className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:border-[#bd8f3a]/60 hover:text-[#dfb86c]"
                 >
                   <Sparkles className="h-3 w-3 text-[#d2a148]" />
-                  {s.label}
+                  {t(s.label)}
                 </button>
               ))}
             </div>
@@ -228,7 +228,7 @@ export function TokenizerLabView() {
             rows={4}
             value={inspectText}
             onChange={(e) => setInspectText(e.target.value)}
-            placeholder="Type text to inspect tokenization…"
+            placeholder={t("Type text to inspect tokenization…")}
             className="w-full rounded-xl border border-zinc-800 bg-[#1a1d19] p-3.5 font-mono text-xs leading-relaxed text-zinc-100 outline-none focus:border-[#bd8f3a]"
           />
 
@@ -236,24 +236,24 @@ export function TokenizerLabView() {
           <div className="grid grid-cols-4 gap-3">
             {[
               {
-                label: "Token Count",
-                value: inspection ? `${inspection.token_count}` : "—",
+                label: t("Token Count"),
+                value: inspection ? `${inspection.token_count}` : "-",
                 sub: inspection ? `${inspection.char_count} chars · ${inspection.byte_count} B` : "",
               },
               {
-                label: "Fertility",
-                value: inspection ? `${inspection.fertility.toFixed(2)}` : "—",
-                sub: "tokens / whitespace word",
+                label: t("Fertility"),
+                value: inspection ? `${inspection.fertility.toFixed(2)}` : "-",
+                sub: t("tokens / whitespace word"),
               },
               {
-                label: "Byte Compression",
-                value: inspection ? `${inspection.bytes_per_token.toFixed(2)}` : "—",
-                sub: "UTF-8 bytes / token",
+                label: t("Byte Compression"),
+                value: inspection ? `${inspection.bytes_per_token.toFixed(2)}` : "-",
+                sub: t("UTF-8 bytes / token"),
               },
               {
-                label: "Char Compression",
-                value: inspection ? `${inspection.chars_per_token.toFixed(2)}` : "—",
-                sub: "characters / token",
+                label: t("Char Compression"),
+                value: inspection ? `${inspection.chars_per_token.toFixed(2)}` : "-",
+                sub: t("characters / token"),
               },
             ].map((card) => (
               <div
@@ -275,7 +275,7 @@ export function TokenizerLabView() {
           <div className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-4">
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs font-semibold text-zinc-300">
-                Tokenized Pieces
+                {t("Tokenized Pieces")}
               </span>
               {inspecting && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#d2a148]" />}
             </div>
@@ -295,7 +295,7 @@ export function TokenizerLabView() {
                 ))}
               </div>
             ) : (
-              <div className="text-xs text-zinc-500">Enter text above to inspect tokens.</div>
+              <div className="text-xs text-zinc-500">{t("Enter text above to inspect tokens.")}</div>
             )}
           </div>
 
@@ -303,7 +303,7 @@ export function TokenizerLabView() {
           {inspection && (
             <div className="rounded-xl border border-zinc-800 bg-[#1a1d19] p-4">
               <div className="mb-2 text-xs font-semibold text-zinc-300">
-                Token IDs
+                {t("Token IDs")}
               </div>
               <div className="font-mono text-xs leading-relaxed text-zinc-400">
                 [{inspection.pieces.map((p) => p.id).join(", ")}]

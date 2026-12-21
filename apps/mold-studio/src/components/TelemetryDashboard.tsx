@@ -10,6 +10,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { GIB, fmtBytes, fmtHours, fmtNum, fmtSeqLen } from "../format";
+import { useI18n } from "../i18n";
 import type { AnalysisReport, ContextSweepPoint, TrainingSimConfig } from "../types";
 
 interface TelemetryDashboardProps {
@@ -64,6 +65,7 @@ function ContextScalingChart({
   points: ContextSweepPoint[];
   activeSeqLen: number;
 }) {
+  const { t } = useI18n();
   const [mode, setMode] = useState<"cache" | "quad">("cache");
   if (points.length === 0) return null;
 
@@ -106,7 +108,7 @@ function ContextScalingChart({
               mode === "cache" ? "bg-[#bd8f3a]/20 text-[#dfb86c]" : "text-zinc-400"
             }`}
           >
-            KV+SSM Cache
+            {t("KV+SSM Cache")}
           </button>
           <button
             type="button"
@@ -115,7 +117,7 @@ function ContextScalingChart({
               mode === "quad" ? "bg-[#7d9180]/20 text-[#b8c7b9]" : "text-zinc-400"
             }`}
           >
-            Attn O(L²) %
+            {t("Attn O(L²) %")}
           </button>
         </div>
       </div>
@@ -202,12 +204,13 @@ function ContextScalingChart({
 }
 
 export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashboardProps) {
+  const { t } = useI18n();
   const [collapsed, setCollapsed] = useState(false);
 
   if (!report) {
     return (
       <aside className="flex h-full w-[420px] shrink-0 items-center justify-center border-l border-zinc-800 bg-[#151814] text-xs text-zinc-500 xl:w-[460px]">
-        Loading pre-flight telemetry…
+        {t("Loading pre-flight telemetry…")}
       </aside>
     );
   }
@@ -221,14 +224,14 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
         <button
           type="button"
           onClick={() => setCollapsed(false)}
-          title="Expand telemetry"
+          title={t("Expand telemetry")}
           className="rounded p-1 text-zinc-500 transition hover:bg-zinc-800/60 hover:text-zinc-200"
         >
           <ChevronLeft className="h-3.5 w-3.5" />
         </button>
         <Gauge className="h-3.5 w-3.5 text-[#d2a148]" />
         <span className="font-mono text-[13px] text-zinc-500 [writing-mode:vertical-rl]">
-          Telemetry
+          {t("Telemetry")}
         </span>
       </aside>
     );
@@ -263,7 +266,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
       <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-2.5">
         <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
           <Gauge className="h-3.5 w-3.5 text-[#d2a148]" />
-          Pre-Flight Telemetry
+          {t("Pre-Flight Telemetry")}
         </div>
         <div className="flex items-center gap-1.5">
           <span className="font-mono text-[13px] text-zinc-400 tabular-nums">
@@ -272,7 +275,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
           <button
             type="button"
             onClick={() => setCollapsed(true)}
-            title="Collapse telemetry"
+            title={t("Collapse telemetry")}
             className="rounded p-1 text-zinc-500 transition hover:bg-zinc-800/60 hover:text-zinc-200"
           >
             <ChevronRight className="h-3.5 w-3.5" />
@@ -323,9 +326,9 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
         <section className="divide-y divide-zinc-800/60 border-b border-zinc-800/70 px-4">
           <div className="flex items-center justify-between gap-3 py-2.5">
             <div className="min-w-0">
-              <div className="text-[14px] text-zinc-400">Total / Active Params</div>
+              <div className="text-[14px] text-zinc-400"> {t("Total / Active Params")}</div>
               <div className="mt-0.5 font-mono text-[13px] text-emerald-400 tabular-nums">
-                {fmtNum(p.active_params)} active ({activePct.toFixed(0)}%)
+                {t("{n} active ({pct}%)", { n: fmtNum(p.active_params), pct: activePct.toFixed(0) })}
               </div>
             </div>
             <div className="shrink-0 font-mono text-sm font-semibold text-zinc-100 tabular-nums">
@@ -335,9 +338,9 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
 
           <div className="flex items-center justify-between gap-3 py-2.5">
             <div className="min-w-0">
-              <div className="text-[14px] text-zinc-400">Training VRAM / Dev</div>
+              <div className="text-[14px] text-zinc-400"> {t("Training VRAM / Dev")}</div>
               <div className="mt-0.5 font-mono text-[13px] text-zinc-500 tabular-nums">
-                Inf: {fmtBytes(m.total_inference_bytes_at_seq_len)}
+                {t("Inf:")} {fmtBytes(m.total_inference_bytes_at_seq_len)}
               </div>
             </div>
             <div className="shrink-0 font-mono text-sm font-semibold text-[#dfb86c] tabular-nums">
@@ -348,10 +351,10 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
           <div className="flex items-center justify-between gap-3 py-2.5">
             <div className="min-w-0">
               <div className="text-[14px] text-zinc-400">
-                KV + SSM State (L={fmtSeqLen(f.seq_len)})
+                {t("KV + SSM State (L={ctx})", { ctx: fmtSeqLen(f.seq_len) })}
               </div>
               <div className="mt-0.5 font-mono text-[13px] text-zinc-500 tabular-nums">
-                {fmtBytes(m.kv_cache_bytes_per_token)}/tok KV
+                {fmtBytes(m.kv_cache_bytes_per_token)}{t("/tok KV")}
               </div>
             </div>
             <div className="shrink-0 font-mono text-sm font-semibold text-zinc-100 tabular-nums">
@@ -361,14 +364,14 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
         </section>
 
         <TelemetrySection
-          title="Training Simulation"
+          title={t("Training Simulation")}
           icon={<Gauge className="h-3.5 w-3.5 text-[#d2a148]" />}
           right={`Chinchilla: ${fmtNum(s.chinchilla_optimal_tokens)} tok`}
           defaultOpen
         >
           <div className="space-y-2">
             <div className="mb-3 flex items-center justify-between border-b border-zinc-800/50 pb-2 text-[14px]">
-              <span className="text-zinc-400">Train FLOPs / Token</span>
+              <span className="text-zinc-400">{t("Train FLOPs / Token")}</span>
               <span className="font-mono text-zinc-200 tabular-nums">
                 {fmtNum(f.total_train_flops_per_token)}{" "}
                 <span className="text-zinc-500">
@@ -379,7 +382,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
 
             <div className="grid grid-cols-3 gap-2">
               <label className="block">
-                <span className="mb-1 block text-[13px] text-zinc-400">Precision</span>
+                <span className="mb-1 block text-[13px] text-zinc-400"> {t("Precision")}</span>
                 <select
                   value={sim.precision}
                   onChange={(e) =>
@@ -397,7 +400,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
               </label>
 
               <label className="block">
-                <span className="mb-1 block text-[13px] text-zinc-400">Optimizer</span>
+                <span className="mb-1 block text-[13px] text-zinc-400"> {t("Optimizer")}</span>
                 <select
                   value={sim.optimizer}
                   onChange={(e) =>
@@ -415,7 +418,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
               </label>
 
               <label className="block">
-                <span className="mb-1 block text-[13px] text-zinc-400">Act. Ckpt</span>
+                <span className="mb-1 block text-[13px] text-zinc-400"> {t("Act. Ckpt")}</span>
                 <select
                   value={sim.activation_checkpointing}
                   onChange={(e) =>
@@ -427,16 +430,16 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
                   }
                   className="w-full rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 font-mono text-[14px] text-zinc-100"
                 >
-                  <option value="none">None</option>
-                  <option value="selective">Selective</option>
-                  <option value="full">Full</option>
+                  <option value="none">{t("None")}</option>
+                  <option value="selective">{t("Selective")}</option>
+                  <option value="full">{t("Full")}</option>
                 </select>
               </label>
             </div>
 
             <div className="grid grid-cols-4 gap-2">
               <label className="block">
-                <span className="mb-1 block text-[13px] text-zinc-400">Seq Len</span>
+                <span className="mb-1 block text-[13px] text-zinc-400"> {t("Seq Len")}</span>
                 <select
                   value={sim.seq_len ?? f.seq_len}
                   onChange={(e) => onSimChange({ ...sim, seq_len: Number(e.target.value) })}
@@ -459,7 +462,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
               </label>
 
               <label className="block">
-                <span className="mb-1 block text-[13px] text-zinc-400">Batch</span>
+                <span className="mb-1 block text-[13px] text-zinc-400"> {t("Batch")}</span>
                 <input
                   type="number"
                   min={1}
@@ -476,7 +479,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
               </label>
 
               <label className="block">
-                <span className="mb-1 block text-[13px] text-zinc-400">DP / TP</span>
+                <span className="mb-1 block text-[13px] text-zinc-400"> {t("DP / TP")}</span>
                 <div className="flex gap-1">
                   <input
                     type="number"
@@ -516,7 +519,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
               </label>
 
               <label className="block">
-                <span className="mb-1 block text-[13px] text-zinc-400">ZeRO</span>
+                <span className="mb-1 block text-[13px] text-zinc-400"> {t("ZeRO")}</span>
                 <select
                   value={sim.parallelism.zero_stage}
                   onChange={(e) =>
@@ -539,7 +542,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
             </div>
 
             <label className="flex cursor-pointer items-center justify-between pt-0.5 text-[14px] text-zinc-300">
-              <span>FlashAttention / SDPA Memory-Efficient</span>
+              <span>{t("FlashAttention / SDPA Memory-Efficient")}</span>
               <input
                 type="checkbox"
                 checked={sim.flash_attention}
@@ -551,7 +554,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
         </TelemetrySection>
 
         <TelemetrySection
-          title="VRAM Breakdown"
+          title={t("VRAM Breakdown")}
           icon={<MemoryStick className="h-3.5 w-3.5 text-[#d2a148]" />}
           right={fmtBytes(m.total_training_bytes)}
         >
@@ -594,14 +597,14 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
         </TelemetrySection>
 
         <TelemetrySection
-          title="Context Scaling (512 → 32K)"
+          title={t("Context Scaling (512 → 32K)")}
           right={`L=${fmtSeqLen(f.seq_len)}`}
         >
           <ContextScalingChart points={report.context_sweep} activeSeqLen={f.seq_len} />
         </TelemetrySection>
 
         <TelemetrySection
-          title="Parameter Distribution"
+          title={t("Parameter Distribution")}
           right={p.total_params.toLocaleString()}
         >
           <div className="space-y-2">
@@ -630,7 +633,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
         </TelemetrySection>
 
         <TelemetrySection
-          title="Hardware Fit"
+          title={t("Hardware Fit")}
           icon={<Cpu className="h-3.5 w-3.5 text-[#9aae9c]" />}
           right={`MFU ${(sim.mfu * 100).toFixed(0)}% · ${fmtNum(s.configured_tokens)} tok`}
         >
@@ -651,7 +654,7 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
                           : "bg-rose-500/15 text-rose-300"
                       }`}
                     >
-                      {fit.fits_training ? "FIT" : "OOM"} · {fit.training_vram_pct.toFixed(0)}%
+                      {fit.fits_training ? t("FIT") : "OOM"} · {fit.training_vram_pct.toFixed(0)}%
                     </span>
                   </div>
                   <div className="mt-1 flex items-center gap-2">
