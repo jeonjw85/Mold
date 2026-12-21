@@ -370,11 +370,19 @@ export function TelemetryDashboard({ report, sim, onSimChange }: TelemetryDashbo
                 onChange={(e) => onSimChange({ ...sim, seq_len: Number(e.target.value) })}
                 className="w-full rounded border border-slate-800 bg-slate-950 px-1.5 py-1 font-mono text-[11px] text-slate-100"
               >
-                {SEQ_OPTIONS.map((v) => (
-                  <option key={v} value={v}>
-                    {fmtSeqLen(v)}
-                  </option>
-                ))}
+                {Array.from(
+                  new Set([
+                    ...SEQ_OPTIONS,
+                    f.seq_len,
+                    ...(sim.seq_len ? [sim.seq_len] : []),
+                  ]),
+                )
+                  .sort((a, b) => a - b)
+                  .map((v) => (
+                    <option key={v} value={v}>
+                      {fmtSeqLen(v)}
+                    </option>
+                  ))}
               </select>
             </label>
 
