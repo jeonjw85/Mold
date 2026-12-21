@@ -14,8 +14,15 @@ import type {
   WorkspaceResponse,
 } from "./types";
 
+const API_BASE =
+  typeof window !== "undefined" &&
+  (window.location.protocol === "tauri:" ||
+    window.location.hostname === "tauri.localhost")
+    ? "http://127.0.0.1:8420"
+    : "";
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
+  const res = await fetch(`${API_BASE}${url}`, {
     headers: { "Content-Type": "application/json" },
     ...init,
   });

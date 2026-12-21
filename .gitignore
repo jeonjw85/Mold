@@ -9,9 +9,10 @@ __pycache__/
 dist/
 build/
 
-# Node / Studio UI (M2+)
+# Node / Studio UI & Desktop (Tauri)
 node_modules/
 apps/mold-studio/dist/
+apps/mold-studio/src-tauri/target/
 *.tsbuildinfo
 
 # Mold runtime artifacts
