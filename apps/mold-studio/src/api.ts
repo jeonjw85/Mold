@@ -1,9 +1,15 @@
 import type {
   AnalysisReport,
   ArchitectureSpec,
+  CheckpointInfo,
   CodegenResponse,
+  ExportArtifact,
+  GenerationResult,
   MetaVerifyResponse,
   PresetSummary,
+  TokenizeInspection,
+  TokenizerManifest,
+  TrainJobStatus,
   TrainingSimConfig,
   WorkspaceResponse,
 } from "./types";
@@ -58,5 +64,80 @@ export const api = {
     requestJson<MetaVerifyResponse>("/api/verify/meta", {
       method: "POST",
       body: JSON.stringify({ spec }),
+    }),
+
+  tokenizerStatus: () =>
+    requestJson<{ trained: boolean; manifest: TokenizerManifest | null }>(
+      "/api/tokenizer/status",
+    ),
+
+  tokenizerTrain: (payload: {
+    vocab_size: number;
+    corpus_text?: string | null;
+    use_sample_corpus: boolean;
+  }) =>
+    requestJson<{ manifest: TokenizerManifest; samples: TokenizeInspection[] }>(
+      "/api/tokenizer/train",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  tokenizerInspect: (text: string) =>
+    requestJson<TokenizeInspection>("/api/tokenizer/inspect", {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
+
+  trainStart: (payload: {
+    spec: ArchitectureSpec;
+    run_name: string;
+    max_steps: number;
+    seq_len: number;
+    micro_batch_size: number;
+    lr: number;
+    lr_schedule: "wsd" | "cosine" | "constant";
+    device: "auto" | "cuda" | "mps" | "cpu";
+    precision: "auto" | "bf16" | "fp16" | "fp32";
+    vocab_size: number;
+    corpus_text?: string | null;
+    use_sample_corpus: boolean;
+    smoke_scale: boolean;
+    export_gguf: boolean;
+  }) =>
+    requestJson<TrainJobStatus>("/api/train/start", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  trainStatus: () => requestJson<TrainJobStatus>("/api/train/status"),
+
+  trainStop: () =>
+    requestJson<TrainJobStatus>("/api/train/stop", {
+      method: "POST",
+    }),
+
+  listCheckpoints: () => requestJson<CheckpointInfo[]>("/api/checkpoints"),
+
+  playgroundGenerate: (payload: {
+    checkpoint_dir: string;
+    prompt: string;
+    max_new_tokens: number;
+    temperature: number;
+    top_k: number;
+  }) =>
+    requestJson<GenerationResult>("/api/playground/generate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  exportCheckpoint: (payload: {
+    checkpoint_dir: string;
+    format: "safetensors" | "gguf_f16" | "gguf_f32";
+  }) =>
+    requestJson<ExportArtifact>("/api/export", {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
 };

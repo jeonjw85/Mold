@@ -276,3 +276,107 @@ export type SelectionTarget =
   | { kind: "block"; stageIdx: number; blockIdx: number }
   | { kind: "final_norm" }
   | { kind: "lm_head" };
+
+// --- Milestone 3 Runtime Types ---
+
+export interface TokenizerManifest {
+  vocab_size: number;
+  actual_vocab_size: number;
+  special_tokens: string[];
+  bos_token_id: number;
+  eos_token_id: number;
+  pad_token_id: number;
+  tokenizer_path: string;
+  sha256: string;
+}
+
+export interface TokenPiece {
+  id: number;
+  text: string;
+  raw_token: string;
+  byte_len: number;
+}
+
+export interface TokenizeInspection {
+  text: string;
+  token_count: number;
+  char_count: number;
+  byte_count: number;
+  word_count: number;
+  fertility: number;
+  bytes_per_token: number;
+  chars_per_token: number;
+  pieces: TokenPiece[];
+}
+
+export interface TrainStepEvent {
+  step: number;
+  max_steps: number;
+  train_loss: number;
+  val_loss: number | null;
+  lr: number;
+  grad_norm: number;
+  tokens_seen: number;
+  tokens_per_sec: number;
+  elapsed_sec: number;
+  sample_text: string | null;
+}
+
+export interface ExportArtifact {
+  format: "safetensors" | "gguf_f32" | "gguf_f16";
+  output_path: string;
+  size_bytes: number;
+  sha256: string;
+  tensor_count: number;
+}
+
+export interface TrainJobStatus {
+  state: "idle" | "running" | "completed" | "stopped" | "error";
+  run_id: string | null;
+  run_name: string | null;
+  architecture_name: string | null;
+  smoke_scaled: boolean;
+  device: string | null;
+  precision: string | null;
+  total_params: number | null;
+  step: number;
+  max_steps: number;
+  metrics: TrainStepEvent[];
+  checkpoint_dir: string | null;
+  exports: ExportArtifact[];
+  error: string | null;
+}
+
+export interface CheckpointInfo {
+  id: string;
+  path: string;
+  architecture_name: string;
+  step: number;
+  tokens_seen: number;
+  last_loss: number;
+}
+
+export interface TokenCandidate {
+  token_id: number;
+  text: string;
+  prob: number;
+  logprob: number;
+}
+
+export interface GeneratedTokenStats {
+  token_id: number;
+  text: string;
+  prob: number;
+  logprob: number;
+  entropy: number;
+  top_candidates: TokenCandidate[];
+}
+
+export interface GenerationResult {
+  prompt: string;
+  generated_text: string;
+  full_text: string;
+  tokens: GeneratedTokenStats[];
+  device: string;
+  tokens_per_sec: number;
+}

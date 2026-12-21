@@ -4,8 +4,11 @@ import { ArchitectureCanvas } from "./components/ArchitectureCanvas";
 import { CodeView } from "./components/CodeView";
 import { InspectorPanel } from "./components/InspectorPanel";
 import { JsonSpecView } from "./components/JsonSpecView";
+import { PlaygroundView } from "./components/PlaygroundView";
 import { TelemetryDashboard } from "./components/TelemetryDashboard";
+import { TokenizerLabView } from "./components/TokenizerLabView";
 import { TopBar, type CenterTab } from "./components/TopBar";
+import { TrainWorkbenchView } from "./components/TrainWorkbenchView";
 import type {
   AnalysisReport,
   ArchitectureSpec,
@@ -42,6 +45,7 @@ export function App() {
   const [metaResult, setMetaResult] = useState<MetaVerifyResponse | null>(null);
 
   const [activeTab, setActiveTab] = useState<CenterTab>("composer");
+  const [playgroundCkpt, setPlaygroundCkpt] = useState<string | null>(null);
   const [selected, setSelected] = useState<SelectionTarget>({
     kind: "block",
     stageIdx: 0,
@@ -255,40 +259,58 @@ export function App() {
         onVerifyMeta={handleVerifyMeta}
       />
 
-      <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-        <InspectorPanel
-          spec={spec}
-          selected={selected}
-          onChange={handleSpecChange}
-          onSelect={setSelected}
-        />
+      {activeTab === "composer" || activeTab === "code" || activeTab === "json" ? (
+        <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+          <InspectorPanel
+            spec={spec}
+            selected={selected}
+            onChange={handleSpecChange}
+            onSelect={setSelected}
+          />
 
-        <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
-          {activeTab === "composer" && (
-            <ArchitectureCanvas
+          <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
+            {activeTab === "composer" && (
+              <ArchitectureCanvas
+                spec={spec}
+                selectedTarget={selected}
+                onSelect={setSelected}
+                onAddStage={handleAddStage}
+                onAddBlock={handleAddBlock}
+              />
+            )}
+            {activeTab === "code" && (
+              <CodeView
+                codegen={codegen}
+                loading={loadingCodegen}
+                torchAvailable={torchAvailable}
+                verifyingMeta={verifyingMeta}
+                metaResult={metaResult}
+                onVerifyMeta={handleVerifyMeta}
+                modelName={spec.name}
+              />
+            )}
+            {activeTab === "json" && <JsonSpecView spec={spec} onApply={handleSpecChange} />}
+          </main>
+
+          <TelemetryDashboard report={report} sim={sim} onSimChange={setSim} />
+        </div>
+      ) : (
+        <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+          {activeTab === "tokenizer" && <TokenizerLabView />}
+          {activeTab === "train" && (
+            <TrainWorkbenchView
               spec={spec}
-              selectedTarget={selected}
-              onSelect={setSelected}
-              onAddStage={handleAddStage}
-              onAddBlock={handleAddBlock}
+              onOpenPlayground={(ckptDir) => {
+                setPlaygroundCkpt(ckptDir);
+                setActiveTab("playground");
+              }}
             />
           )}
-          {activeTab === "code" && (
-            <CodeView
-              codegen={codegen}
-              loading={loadingCodegen}
-              torchAvailable={torchAvailable}
-              verifyingMeta={verifyingMeta}
-              metaResult={metaResult}
-              onVerifyMeta={handleVerifyMeta}
-              modelName={spec.name}
-            />
+          {activeTab === "playground" && (
+            <PlaygroundView initialCheckpointDir={playgroundCkpt} />
           )}
-          {activeTab === "json" && <JsonSpecView spec={spec} onApply={handleSpecChange} />}
-        </main>
-
-        <TelemetryDashboard report={report} sim={sim} onSimChange={setSim} />
-      </div>
+        </div>
+      )}
     </div>
   );
 }

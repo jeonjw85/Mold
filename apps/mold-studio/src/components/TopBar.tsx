@@ -1,4 +1,5 @@
 import {
+  Activity,
   AlertTriangle,
   Boxes,
   CheckCircle2,
@@ -9,11 +10,13 @@ import {
   Layers,
   Loader2,
   Save,
+  Scissors,
+  Terminal,
   XCircle,
 } from "lucide-react";
 import type { AnalysisReport, MetaVerifyResponse, PresetSummary } from "../types";
 
-export type CenterTab = "composer" | "code" | "json";
+export type CenterTab = "composer" | "code" | "json" | "tokenizer" | "train" | "playground";
 
 interface TopBarProps {
   modelName: string;
@@ -131,12 +134,15 @@ export function TopBar({
       </div>
 
       {/* Center: Mode Switcher */}
-      <nav className="flex items-center rounded-lg border border-slate-800 bg-slate-950/70 p-0.5">
+      <nav className="flex shrink-0 items-center rounded-lg border border-slate-800 bg-slate-950/70 p-0.5">
         {(
           [
             { id: "composer", label: "Composer", icon: Layers },
-            { id: "code", label: "PyTorch Code", icon: Code2 },
-            { id: "json", label: "arch.json", icon: FileJson },
+            { id: "code", label: "PyTorch", icon: Code2 },
+            { id: "json", label: "JSON", icon: FileJson },
+            { id: "tokenizer", label: "Tokenizer", icon: Scissors },
+            { id: "train", label: "Train", icon: Activity },
+            { id: "playground", label: "Playground", icon: Terminal },
           ] as const
         ).map(({ id, label, icon: Icon }) => {
           const active = activeTab === id;
@@ -145,7 +151,7 @@ export function TopBar({
               key={id}
               type="button"
               onClick={() => onTabChange(id)}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition ${
+              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
                 active
                   ? "bg-slate-800 text-cyan-300 shadow-sm"
                   : "text-slate-400 hover:text-slate-200"
