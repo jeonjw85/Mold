@@ -9,6 +9,7 @@ from mold_core.ir.architecture import (
     BlockStage,
     DenseFfn,
     InitConfig,
+    MlaMixer,
     MoEFfn,
     NormConfig,
     PosEncodingConfig,
@@ -162,9 +163,56 @@ def _hybrid_150m() -> ArchitectureSpec:
     )
 
 
+def _deepseek_mla_300m() -> ArchitectureSpec:
+    """DeepSeek-V3 style MLA + Sparse MoE (~295M total / ~125M active, ultra-low KV cache)."""
+    return ArchitectureSpec(
+        name="deepseek-mla-300m",
+        description="DeepSeek-V3 style MLA (compressed KV) + Sparse MoE (8x top-2 + 1 shared)",
+        vocab_size=32768,
+        max_seq_len=4096,
+        d_model=768,
+        tie_word_embeddings=True,
+        pos_encoding=PosEncodingConfig(type="rope", rope_theta=100000.0),
+        final_norm=NormConfig(type="rms_norm", eps=1e-6),
+        init=InitConfig(std=0.02, residual_scaling="gpt2"),
+        stages=[
+            BlockStage(
+                name="deepseek_blocks",
+                repeat=12,
+                blocks=[
+                    BlockSpec(
+                        name="mla_moe_decoder",
+                        norm_position="pre",
+                        norm=NormConfig(type="rms_norm", eps=1e-6),
+                        mixer=MlaMixer(
+                            n_heads=12,
+                            kv_lora_rank=128,
+                            q_lora_rank=256,
+                            qk_nope_head_dim=48,
+                            qk_rope_head_dim=16,
+                            v_head_dim=64,
+                            bias=False,
+                        ),
+                        ffn=MoEFfn(
+                            activation="swiglu",
+                            intermediate_size=1024,
+                            num_experts=8,
+                            top_k=2,
+                            num_shared_experts=1,
+                            shared_intermediate_size=1024,
+                            bias=False,
+                        ),
+                    )
+                ],
+            )
+        ],
+    )
+
+
 PRESETS: dict[str, ArchitectureSpec] = {
     "gpt2-124m": _gpt2_124m(),
     "llama-150m": _llama_150m(),
+    "deepseek-mla-300m": _deepseek_mla_300m(),
     "moe-300m": _moe_300m(),
     "hybrid-150m": _hybrid_150m(),
 }

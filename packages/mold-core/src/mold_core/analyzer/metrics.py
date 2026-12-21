@@ -15,6 +15,7 @@ from mold_core.ir.architecture import (
     ArchitectureSpec,
     AttentionMixer,
     DenseFfn,
+    MlaMixer,
     MoEFfn,
     NormConfig,
     SsmMixer,
@@ -56,6 +57,7 @@ class ParameterBreakdown(BaseModel):
     token_embedding: int
     pos_embedding: int
     attention: int
+    mla: int
     ssm: int
     ffn_dense: int
     ffn_moe_router: int
@@ -126,6 +128,16 @@ class HardwareFit(BaseModel):
     estimated_cloud_cost_usd: float | None = None
 
 
+class ContextSweepPoint(BaseModel):
+    seq_len: int
+    kv_cache_bytes: int
+    ssm_state_bytes: int
+    total_inference_bytes: int
+    total_training_bytes: int
+    attention_quad_share_pct: float
+    exact_to_6n_ratio: float
+
+
 def _norm_params(norm: NormConfig, dim: int) -> int:
     if norm.type == "rms_norm":
         return dim
@@ -156,6 +168,7 @@ def compute_parameters(spec: ArchitectureSpec) -> ParameterBreakdown:
     )
 
     attention = 0
+    mla = 0
     ssm = 0
     ffn_dense = 0
     ffn_moe_router = 0
@@ -179,6 +192,25 @@ def compute_parameters(spec: ArchitectureSpec) -> ParameterBreakdown:
                 attention += q_dim + kv_dim + kv_dim + d
             if mixer.qk_norm:
                 norms += 2 * hd
+        elif isinstance(mixer, MlaMixer):
+            qk_dim = mixer.qk_head_dim
+            # Q projection (optional LoRA compression)
+            if mixer.q_lora_rank is None:
+                mla += d * (mixer.n_heads * qk_dim) + (
+                    (mixer.n_heads * qk_dim) if mixer.bias else 0
+                )
+            else:
+                mla += d * mixer.q_lora_rank + (mixer.q_lora_rank if mixer.bias else 0)
+                norms += mixer.q_lora_rank  # q_a_norm (RMSNorm)
+                mla += mixer.q_lora_rank * (mixer.n_heads * qk_dim)
+            # KV compression + decoupled RoPE key + decompression
+            kv_a_out = mixer.kv_lora_rank + mixer.qk_rope_head_dim
+            mla += d * kv_a_out + (kv_a_out if mixer.bias else 0)
+            norms += mixer.kv_lora_rank  # kv_a_norm (RMSNorm)
+            kv_expand = mixer.n_heads * (mixer.qk_nope_head_dim + mixer.v_head_dim)
+            mla += mixer.kv_lora_rank * kv_expand
+            # Output projection
+            mla += (mixer.n_heads * mixer.v_head_dim) * d + (d if mixer.bias else 0)
         elif isinstance(mixer, SsmMixer):
             d_inner = mixer.resolved_d_inner(d)
             dt_rank = mixer.resolved_dt_rank(d)
@@ -216,6 +248,7 @@ def compute_parameters(spec: ArchitectureSpec) -> ParameterBreakdown:
         token_embedding
         + pos_embedding
         + attention
+        + mla
         + ssm
         + ffn_dense
         + ffn_moe_router
@@ -232,6 +265,7 @@ def compute_parameters(spec: ArchitectureSpec) -> ParameterBreakdown:
         token_embedding=token_embedding,
         pos_embedding=pos_embedding,
         attention=attention,
+        mla=mla,
         ssm=ssm,
         ffn_dense=ffn_dense,
         ffn_moe_router=ffn_moe_router,
@@ -278,6 +312,23 @@ def compute_flops(
                 avg_keys = (seq_len + 1) / 2.0
             # Q@K^T (2*hd) + P@V (2*hd) = 4 * hd per active key per head
             attn_quad_fwd += 4.0 * avg_keys * mixer.n_heads * hd
+        elif isinstance(mixer, MlaMixer):
+            qk_dim = mixer.qk_head_dim
+            if mixer.q_lora_rank is None:
+                linear_fwd += 2.0 * d * (mixer.n_heads * qk_dim)
+            else:
+                linear_fwd += 2.0 * (
+                    d * mixer.q_lora_rank + mixer.q_lora_rank * (mixer.n_heads * qk_dim)
+                )
+            kv_a_out = mixer.kv_lora_rank + mixer.qk_rope_head_dim
+            linear_fwd += 2.0 * (
+                d * kv_a_out
+                + mixer.kv_lora_rank * (mixer.n_heads * (mixer.qk_nope_head_dim + mixer.v_head_dim))
+                + (mixer.n_heads * mixer.v_head_dim) * d
+            )
+            avg_keys = (seq_len + 1) / 2.0
+            # Q@K^T uses qk_dim, P@V uses v_head_dim
+            attn_quad_fwd += 2.0 * avg_keys * mixer.n_heads * (qk_dim + mixer.v_head_dim)
         elif isinstance(mixer, SsmMixer):
             d_inner = mixer.resolved_d_inner(d)
             dt_rank = mixer.resolved_dt_rank(d)
@@ -387,6 +438,27 @@ def compute_memory(
             kv_per_token += layer_kv_per_tok
             eff_len = min(seq_len, mixer.sliding_window) if mixer.sliding_window else seq_len
             kv_at_seq_len += layer_kv_per_tok * eff_len
+        elif isinstance(mixer, MlaMixer):
+            qk_dim = mixer.qk_head_dim
+            q_lat = mixer.q_lora_rank or 0
+            q_full = mixer.n_heads * qk_dim
+            kv_full = mixer.n_heads * (mixer.qk_nope_head_dim + mixer.v_head_dim)
+            # Norm input + compressed latents + decompressed Q/K/V + output
+            mixer_act = (
+                bsz
+                * seq_len
+                * (2 * d + q_lat + mixer.kv_lora_rank + q_full + kv_full)
+                * p_bytes
+                // par.tp
+            )
+            if sim.flash_attention:
+                attn_quad_act = bsz * mixer.n_heads * seq_len * 4 // par.tp
+            else:
+                attn_quad_act = 2 * bsz * mixer.n_heads * seq_len * seq_len * p_bytes // par.tp
+            # DeepSeek MLA caches ONLY compressed c_KV + shared k_pe!
+            layer_kv_per_tok = (mixer.kv_lora_rank + mixer.qk_rope_head_dim) * p_bytes
+            kv_per_token += layer_kv_per_tok
+            kv_at_seq_len += layer_kv_per_tok * seq_len
         elif isinstance(mixer, SsmMixer):
             d_inner = mixer.resolved_d_inner(d)
             dt_rank = mixer.resolved_dt_rank(d)
@@ -519,3 +591,37 @@ def compute_scaling_and_hardware(
         )
 
     return scaling, fits
+
+
+DEFAULT_SWEEP_LENGTHS = (512, 1024, 2048, 4096, 8192, 16384, 32768)
+
+
+def compute_context_sweep(
+    spec: ArchitectureSpec,
+    params: ParameterBreakdown,
+    sim: TrainingSimConfig,
+    seq_lengths: tuple[int, ...] = DEFAULT_SWEEP_LENGTHS,
+) -> list[ContextSweepPoint]:
+    """Compute KV/SSM cache, VRAM, and attention O(L^2) FLOPs share across context lengths."""
+    points: list[ContextSweepPoint] = []
+    for length in seq_lengths:
+        sweep_sim = sim.model_copy(update={"seq_len": length})
+        fl = compute_flops(spec, params, sweep_sim)
+        mem = compute_memory(spec, params, sweep_sim)
+        quad_share = (
+            (fl.attention_quad_fwd_flops_per_token / fl.total_fwd_flops_per_token) * 100.0
+            if fl.total_fwd_flops_per_token > 0
+            else 0.0
+        )
+        points.append(
+            ContextSweepPoint(
+                seq_len=length,
+                kv_cache_bytes=mem.kv_cache_bytes_at_seq_len,
+                ssm_state_bytes=mem.ssm_state_bytes,
+                total_inference_bytes=mem.total_inference_bytes_at_seq_len,
+                total_training_bytes=mem.total_training_bytes,
+                attention_quad_share_pct=quad_share,
+                exact_to_6n_ratio=fl.exact_to_6n_ratio,
+            )
+        )
+    return points

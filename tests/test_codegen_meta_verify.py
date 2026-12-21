@@ -21,6 +21,7 @@ from mold_core.ir import (
     BlockSpec,
     BlockStage,
     DenseFfn,
+    MlaMixer,
     MoEFfn,
     NormConfig,
     PosEncodingConfig,
@@ -113,6 +114,36 @@ def test_edge_case_variants_zero_error_on_meta(tmp_path: Path) -> None:
                 )
             ],
         ),
+        # 3. MLA without Q compression (q_lora_rank=None) and asymmetric v_head_dim != qk_head_dim
+        ArchitectureSpec(
+            name="mla-no-qlora-asym",
+            vocab_size=4096,
+            max_seq_len=1024,
+            d_model=256,
+            tie_word_embeddings=True,
+            pos_encoding=PosEncodingConfig(type="rope"),
+            final_norm=NormConfig(type="rms_norm"),
+            stages=[
+                BlockStage(
+                    repeat=2,
+                    blocks=[
+                        BlockSpec(
+                            norm=NormConfig(type="rms_norm"),
+                            mixer=MlaMixer(
+                                n_heads=4,
+                                kv_lora_rank=64,
+                                q_lora_rank=None,
+                                qk_nope_head_dim=32,
+                                qk_rope_head_dim=16,
+                                v_head_dim=64,
+                                bias=True,
+                            ),
+                            ffn=DenseFfn(activation="swiglu", intermediate_size=512),
+                        )
+                    ],
+                )
+            ],
+        ),
     ]
     for spec in variants:
         _assert_meta_parity(spec, tmp_path)
@@ -158,6 +189,18 @@ def test_real_forward_backward_and_generate_hybrid_moe(tmp_path: Path) -> None:
                         name="ssm_dense",
                         mixer=SsmMixer(expand=2, d_state=8, d_conv=4),
                         ffn=DenseFfn(activation="relu", intermediate_size=128),
+                    ),
+                    BlockSpec(
+                        name="mla_dense",
+                        mixer=MlaMixer(
+                            n_heads=4,
+                            kv_lora_rank=32,
+                            q_lora_rank=48,
+                            qk_nope_head_dim=12,
+                            qk_rope_head_dim=4,
+                            v_head_dim=16,
+                        ),
+                        ffn=DenseFfn(activation="swiglu", intermediate_size=128),
                     ),
                 ],
             )

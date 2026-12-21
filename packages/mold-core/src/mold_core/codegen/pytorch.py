@@ -20,6 +20,7 @@ from mold_core.ir.architecture import (
     ArchitectureSpec,
     AttentionMixer,
     DenseFfn,
+    MlaMixer,
     MoEFfn,
     SsmMixer,
 )
@@ -58,6 +59,18 @@ def _serialize_layer_configs(spec: ArchitectureSpec) -> list[dict[str, Any]]:
                 "bias": block.mixer.bias,
                 "qk_norm": block.mixer.qk_norm,
                 "sliding_window": block.mixer.sliding_window,
+                "dropout": block.mixer.dropout,
+            }
+        elif isinstance(block.mixer, MlaMixer):
+            mixer_cfg = {
+                "type": "mla",
+                "n_heads": block.mixer.n_heads,
+                "kv_lora_rank": block.mixer.kv_lora_rank,
+                "q_lora_rank": block.mixer.q_lora_rank,
+                "qk_nope_head_dim": block.mixer.qk_nope_head_dim,
+                "qk_rope_head_dim": block.mixer.qk_rope_head_dim,
+                "v_head_dim": block.mixer.v_head_dim,
+                "bias": block.mixer.bias,
                 "dropout": block.mixer.dropout,
             }
         else:
@@ -104,15 +117,20 @@ def _serialize_layer_configs(spec: ArchitectureSpec) -> list[dict[str, Any]]:
 
 def _render_model_py(spec: ArchitectureSpec) -> str:
     layers = _serialize_layer_configs(spec)
-    uses_rms = spec.final_norm.type == "rms_norm" or any(
-        b.norm.type == "rms_norm"
-        or (isinstance(b.mixer, AttentionMixer) and b.mixer.qk_norm)
-        for _, _, b in spec.iter_blocks()
-    )
     uses_attn = any(isinstance(b.mixer, AttentionMixer) for _, _, b in spec.iter_blocks())
+    uses_mla = any(isinstance(b.mixer, MlaMixer) for _, _, b in spec.iter_blocks())
     uses_ssm = any(isinstance(b.mixer, SsmMixer) for _, _, b in spec.iter_blocks())
+    uses_rms = (
+        uses_mla
+        or spec.final_norm.type == "rms_norm"
+        or any(
+            b.norm.type == "rms_norm"
+            or (isinstance(b.mixer, AttentionMixer) and b.mixer.qk_norm)
+            for _, _, b in spec.iter_blocks()
+        )
+    )
     uses_moe = any(isinstance(b.ffn, MoEFfn) for _, _, b in spec.iter_blocks())
-    uses_rope = uses_attn and spec.pos_encoding.type == "rope"
+    uses_rope = uses_mla or (uses_attn and spec.pos_encoding.type == "rope")
     uses_alibi = uses_attn and spec.pos_encoding.type == "alibi"
 
     sections: list[str] = []
@@ -315,6 +333,74 @@ class CausalSelfAttention(nn.Module):
 '''
         )
 
+    if uses_mla:
+        sections.append(
+            '''
+class MultiHeadLatentAttention(nn.Module):
+    """DeepSeek-V2/V3 Multi-Head Latent Attention with compressed KV latent & decoupled RoPE."""
+
+    def __init__(self, d_model: int, cfg: dict[str, Any], pos_cfg: dict[str, Any]) -> None:
+        super().__init__()
+        self.n_heads: int = cfg["n_heads"]
+        self.kv_lora_rank: int = cfg["kv_lora_rank"]
+        self.q_lora_rank: int | None = cfg["q_lora_rank"]
+        self.qk_nope_head_dim: int = cfg["qk_nope_head_dim"]
+        self.qk_rope_head_dim: int = cfg["qk_rope_head_dim"]
+        self.qk_head_dim: int = self.qk_nope_head_dim + self.qk_rope_head_dim
+        self.v_head_dim: int = cfg["v_head_dim"]
+        self.dropout: float = cfg["dropout"]
+        self.rope_theta: float = pos_cfg["rope_theta"]
+        self.yarn_scale: float = pos_cfg["yarn_scale"]
+        bias = cfg["bias"]
+
+        if self.q_lora_rank is None:
+            self.q_proj = nn.Linear(d_model, self.n_heads * self.qk_head_dim, bias=bias)
+        else:
+            self.q_a_proj = nn.Linear(d_model, self.q_lora_rank, bias=bias)
+            self.q_a_norm = RMSNorm(self.q_lora_rank)
+            self.q_b_proj = nn.Linear(self.q_lora_rank, self.n_heads * self.qk_head_dim, bias=False)
+
+        self.kv_a_proj_with_mqa = nn.Linear(
+            d_model, self.kv_lora_rank + self.qk_rope_head_dim, bias=bias
+        )
+        self.kv_a_norm = RMSNorm(self.kv_lora_rank)
+        self.kv_b_proj = nn.Linear(
+            self.kv_lora_rank,
+            self.n_heads * (self.qk_nope_head_dim + self.v_head_dim),
+            bias=False,
+        )
+        self.o_proj = nn.Linear(self.n_heads * self.v_head_dim, d_model, bias=bias)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        bsz, seq_len, _ = x.shape
+
+        if self.q_lora_rank is None:
+            q = self.q_proj(x)
+        else:
+            q = self.q_b_proj(self.q_a_norm(self.q_a_proj(x)))
+        q = q.view(bsz, seq_len, self.n_heads, self.qk_head_dim).transpose(1, 2)
+        q_nope, q_pe = torch.split(q, [self.qk_nope_head_dim, self.qk_rope_head_dim], dim=-1)
+
+        compressed_kv = self.kv_a_proj_with_mqa(x)
+        c_kv, k_pe = torch.split(compressed_kv, [self.kv_lora_rank, self.qk_rope_head_dim], dim=-1)
+        kv = self.kv_b_proj(self.kv_a_norm(c_kv))
+        kv = kv.view(bsz, seq_len, self.n_heads, self.qk_nope_head_dim + self.v_head_dim)
+        kv = kv.transpose(1, 2)
+        k_nope, v = torch.split(kv, [self.qk_nope_head_dim, self.v_head_dim], dim=-1)
+
+        k_pe = k_pe.view(bsz, seq_len, 1, self.qk_rope_head_dim).transpose(1, 2)
+        q_pe, k_pe = apply_rope(q_pe, k_pe, theta=self.rope_theta, yarn_scale=self.yarn_scale)
+
+        q_full = torch.cat([q_nope, q_pe], dim=-1)
+        k_full = torch.cat([k_nope, k_pe.expand(-1, self.n_heads, -1, -1)], dim=-1)
+
+        drop_p = self.dropout if self.training else 0.0
+        y = F.scaled_dot_product_attention(q_full, k_full, v, dropout_p=drop_p, is_causal=True)
+        y = y.transpose(1, 2).contiguous().view(bsz, seq_len, self.n_heads * self.v_head_dim)
+        return self.o_proj(y)
+'''
+        )
+
     if uses_ssm:
         sections.append(
             '''
@@ -474,6 +560,8 @@ class TransformerBlock(nn.Module):
         mixer_cfg = layer_cfg["mixer"]
         if mixer_cfg["type"] == "attention":
             self.mixer: nn.Module = CausalSelfAttention(d_model, mixer_cfg, pos_cfg)
+        elif mixer_cfg["type"] == "mla":
+            self.mixer = MultiHeadLatentAttention(d_model, mixer_cfg, pos_cfg)
         else:
             self.mixer = SelectiveSSM(d_model, mixer_cfg)
 

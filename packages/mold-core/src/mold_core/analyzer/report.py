@@ -6,12 +6,14 @@ from pydantic import BaseModel
 
 from mold_core.analyzer.linter import LintDiagnostic, lint_architecture
 from mold_core.analyzer.metrics import (
+    ContextSweepPoint,
     FlopsBreakdown,
     HardwareFit,
     MemoryBreakdown,
     ParameterBreakdown,
     ScalingEstimate,
     TrainingSimConfig,
+    compute_context_sweep,
     compute_flops,
     compute_memory,
     compute_parameters,
@@ -30,6 +32,7 @@ class AnalysisReport(BaseModel):
     memory: MemoryBreakdown
     scaling: ScalingEstimate
     hardware_fits: list[HardwareFit]
+    context_sweep: list[ContextSweepPoint]
 
     @property
     def is_valid(self) -> bool:
@@ -55,6 +58,7 @@ def analyze(
     flops = compute_flops(spec, parameters, sim_cfg)
     memory = compute_memory(spec, parameters, sim_cfg)
     scaling, hardware_fits = compute_scaling_and_hardware(parameters, flops, memory, sim_cfg)
+    context_sweep = compute_context_sweep(spec, parameters, sim_cfg)
 
     return AnalysisReport(
         architecture_name=spec.name,
@@ -66,4 +70,5 @@ def analyze(
         memory=memory,
         scaling=scaling,
         hardware_fits=hardware_fits,
+        context_sweep=context_sweep,
     )

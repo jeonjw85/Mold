@@ -64,6 +64,24 @@ class AttentionMixer(BaseModel):
         return "GQA"
 
 
+class MlaMixer(BaseModel):
+    """DeepSeek-V2/V3 Multi-Head Latent Attention with compressed KV cache & decoupled RoPE."""
+
+    type: Literal["mla"] = "mla"
+    n_heads: int = Field(gt=0)
+    kv_lora_rank: int = Field(default=128, gt=0)
+    q_lora_rank: int | None = Field(default=256, gt=0)
+    qk_nope_head_dim: int = Field(default=48, gt=0)
+    qk_rope_head_dim: int = Field(default=16, gt=0)
+    v_head_dim: int = Field(default=64, gt=0)
+    bias: bool = False
+    dropout: float = Field(default=0.0, ge=0.0, lt=1.0)
+
+    @property
+    def qk_head_dim(self) -> int:
+        return self.qk_nope_head_dim + self.qk_rope_head_dim
+
+
 class SsmMixer(BaseModel):
     """Selective State Space (Mamba-1 style) sequence mixer in pure PyTorch."""
 
@@ -83,7 +101,7 @@ class SsmMixer(BaseModel):
         return math.ceil(d_model / 16)
 
 
-MixerSpec = Annotated[AttentionMixer | SsmMixer, Field(discriminator="type")]
+MixerSpec = Annotated[AttentionMixer | MlaMixer | SsmMixer, Field(discriminator="type")]
 
 
 class DenseFfn(BaseModel):

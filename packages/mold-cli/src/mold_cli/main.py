@@ -229,9 +229,9 @@ def _render_report(report: AnalysisReport) -> None:
         "tied" if p.tied_embeddings else "untied",
     )
     param_table.add_row(
-        "Mixers (Attn / SSM)",
-        f"{p.attention + p.ssm:,}",
-        f"attn={_fmt_num(p.attention)}, ssm={_fmt_num(p.ssm)}",
+        "Mixers (Attn / MLA / SSM)",
+        f"{p.attention + p.mla + p.ssm:,}",
+        f"attn={_fmt_num(p.attention)}, mla={_fmt_num(p.mla)}, ssm={_fmt_num(p.ssm)}",
     )
     moe_active = _fmt_num(p.ffn_moe_routed_active + p.ffn_moe_shared)
     param_table.add_row(

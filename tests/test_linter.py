@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from mold_core import get_preset
 from mold_core.analyzer import lint_architecture
-from mold_core.ir import AttentionMixer, MoEFfn, NormConfig, PosEncodingConfig
+from mold_core.ir import AttentionMixer, MlaMixer, MoEFfn, NormConfig, PosEncodingConfig
 
 
 def _codes(spec) -> set[str]:
@@ -67,3 +67,15 @@ def test_warnings_rms_bias_and_sliding_window_and_yarn() -> None:
     mixer.sliding_window = 8192
     codes = _codes(spec)
     assert {"W004", "W005", "W006", "W009"}.issubset(codes)
+
+
+def test_mla_lint_rules() -> None:
+    spec = get_preset("deepseek-mla-300m")
+    assert not any(d.severity in ("error", "warning") for d in lint_architecture(spec))
+
+    mixer = spec.stages[0].blocks[0].mixer
+    assert isinstance(mixer, MlaMixer)
+    mixer.qk_rope_head_dim = 15  # odd -> E005 + non-fast qk_head_dim W011
+    mixer.kv_lora_rank = 2000  # larger than 2*12*64=1536 -> W010
+    codes = _codes(spec)
+    assert {"E005", "W010", "W011"}.issubset(codes)

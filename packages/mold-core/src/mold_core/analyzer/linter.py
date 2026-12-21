@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from mold_core.ir.architecture import ArchitectureSpec, AttentionMixer, MoEFfn
+from mold_core.ir.architecture import ArchitectureSpec, AttentionMixer, MlaMixer, MoEFfn
 
 FAST_ATTENTION_HEAD_DIMS = frozenset({32, 64, 80, 96, 128, 256})
 
@@ -186,6 +186,48 @@ def lint_architecture(spec: ArchitectureSpec) -> list[LintDiagnostic]:
                                 f"max_seq_len ({spec.max_seq_len}); equivalent to full attention."
                             ),
                             suggestion="Set sliding_window < max_seq_len or None.",
+                        )
+                    )
+            elif isinstance(mixer, MlaMixer):
+                if mixer.qk_rope_head_dim % 2 != 0:
+                    diagnostics.append(
+                        LintDiagnostic(
+                            severity="error",
+                            code="E005",
+                            location=f"{loc}.mixer",
+                            message=(
+                                f"MLA decoupled RoPE dim "
+                                f"(qk_rope_head_dim={mixer.qk_rope_head_dim}) must be even."
+                            ),
+                            suggestion="Set qk_rope_head_dim to an even number (e.g. 16, 32, 64).",
+                        )
+                    )
+                uncompressed_kv = 2 * mixer.n_heads * mixer.v_head_dim
+                if mixer.kv_lora_rank + mixer.qk_rope_head_dim >= uncompressed_kv:
+                    diagnostics.append(
+                        LintDiagnostic(
+                            severity="warning",
+                            code="W010",
+                            location=f"{loc}.mixer",
+                            message=(
+                                f"MLA cache width ({mixer.kv_lora_rank + mixer.qk_rope_head_dim}) "
+                                f">= uncompressed KV ({uncompressed_kv}); loses KV compression."
+                            ),
+                            suggestion="Reduce kv_lora_rank well below n_heads * v_head_dim.",
+                        )
+                    )
+                if mixer.qk_head_dim not in FAST_ATTENTION_HEAD_DIMS:
+                    diagnostics.append(
+                        LintDiagnostic(
+                            severity="warning",
+                            code="W011",
+                            location=f"{loc}.mixer",
+                            message=(
+                                f"MLA qk_head_dim={mixer.qk_head_dim} "
+                                f"({mixer.qk_nope_head_dim}+{mixer.qk_rope_head_dim}) "
+                                "may not hit fused SDPA fast paths."
+                            ),
+                            suggestion="Pick qk_nope + qk_rope head_dim in {64, 96, 128, 256}.",
                         )
                     )
 

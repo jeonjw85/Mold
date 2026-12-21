@@ -66,3 +66,19 @@ def test_zero3_and_full_checkpointing_reduce_per_device_vram() -> None:
     assert fsdp.memory.weights_bytes == ckpt.memory.weights_bytes // 4
     assert fsdp.memory.optimizer_bytes == ckpt.memory.optimizer_bytes // 4
     assert fsdp.memory.total_training_bytes < ckpt.memory.total_training_bytes
+
+
+def test_deepseek_mla_compresses_kv_cache_and_populates_context_sweep() -> None:
+    gqa_moe = analyze(get_preset("moe-300m"), TrainingSimConfig(seq_len=4096))
+    mla_moe = analyze(get_preset("deepseek-mla-300m"), TrainingSimConfig(seq_len=4096))
+
+    # GQA 4 KV heads * 64 * 2 = 512 dims/layer vs MLA 128 + 16 = 144 dims/layer (>3.5x smaller!)
+    assert mla_moe.parameters.mla > 0
+    assert mla_moe.memory.kv_cache_bytes_per_token * 3 < gqa_moe.memory.kv_cache_bytes_per_token
+    assert len(mla_moe.context_sweep) == 7
+    assert mla_moe.context_sweep[0].seq_len == 512
+    assert mla_moe.context_sweep[-1].seq_len == 32768
+    assert (
+        mla_moe.context_sweep[-1].attention_quad_share_pct
+        > mla_moe.context_sweep[0].attention_quad_share_pct
+    )
