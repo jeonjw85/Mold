@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from mold_core.analyzer.hardware import HARDWARE_PROFILES, HardwareProfile
 from mold_core.ir.architecture import (
@@ -47,6 +47,19 @@ class TrainingSimConfig(BaseModel):
     total_tokens: int | None = Field(default=None, gt=0)
     mfu: float = Field(default=0.35, gt=0.0, le=1.0)
     hardware_ids: list[str] | None = None
+
+    @field_validator("hardware_ids")
+    @classmethod
+    def _validate_hardware_ids(cls, val: list[str] | None) -> list[str] | None:
+        if val is None:
+            return None
+        unknown = [pid for pid in val if pid not in HARDWARE_PROFILES]
+        if unknown:
+            raise ValueError(
+                f"Unknown hardware profile(s): {', '.join(unknown)}. "
+                f"Available: {', '.join(sorted(HARDWARE_PROFILES))}"
+            )
+        return val
 
     @property
     def param_bytes(self) -> int:
@@ -258,8 +271,9 @@ def compute_parameters(spec: ArchitectureSpec) -> ParameterBreakdown:
         + lm_head
     )
     active_params = total_params - (ffn_moe_routed_total - ffn_moe_routed_active)
-    non_embedding_params = total_params - token_embedding - pos_embedding
-    active_non_embedding_params = active_params - token_embedding - pos_embedding
+    # Exclude token/pos embeddings AND unembedding lm_head for consistent Chinchilla accounting
+    non_embedding_params = total_params - token_embedding - pos_embedding - lm_head
+    active_non_embedding_params = active_params - token_embedding - pos_embedding - lm_head
 
     return ParameterBreakdown(
         token_embedding=token_embedding,

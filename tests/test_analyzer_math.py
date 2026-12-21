@@ -82,3 +82,18 @@ def test_deepseek_mla_compresses_kv_cache_and_populates_context_sweep() -> None:
         mla_moe.context_sweep[-1].attention_quad_share_pct
         > mla_moe.context_sweep[0].attention_quad_share_pct
     )
+
+
+def test_non_embedding_params_tying_invariance_and_hardware_validation() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    tied = get_preset("llama-150m").model_copy(update={"tie_word_embeddings": True})
+    untied = get_preset("llama-150m").model_copy(update={"tie_word_embeddings": False})
+    r_tied = analyze(tied)
+    r_untied = analyze(untied)
+    assert r_tied.parameters.non_embedding_params == r_untied.parameters.non_embedding_params
+    assert r_tied.scaling.chinchilla_optimal_tokens == r_untied.scaling.chinchilla_optimal_tokens
+
+    with pytest.raises(ValidationError, match="Unknown hardware profile"):
+        TrainingSimConfig(hardware_ids=["nonexistent-gpu"])
