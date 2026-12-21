@@ -366,6 +366,7 @@ class MultiHeadLatentAttention(nn.Module):
         self.dropout: float = cfg["dropout"]
         self.rope_theta: float = pos_cfg["rope_theta"]
         self.yarn_scale: float = pos_cfg["yarn_scale"]
+        self.rope_style: str = pos_cfg.get("rope_style", "interleaved")
         bias = cfg["bias"]
 
         if self.q_lora_rank is None:
@@ -404,13 +405,28 @@ class MultiHeadLatentAttention(nn.Module):
         k_nope, v = torch.split(kv, [self.qk_nope_head_dim, self.v_head_dim], dim=-1)
 
         k_pe = k_pe.view(bsz, seq_len, 1, self.qk_rope_head_dim).transpose(1, 2)
-        q_pe, k_pe = apply_rope(q_pe, k_pe, theta=self.rope_theta, yarn_scale=self.yarn_scale)
+        q_pe, k_pe = apply_rope(
+            q_pe, k_pe, theta=self.rope_theta, yarn_scale=self.yarn_scale, style=self.rope_style
+        )
 
         q_full = torch.cat([q_nope, q_pe], dim=-1)
         k_full = torch.cat([k_nope, k_pe.expand(-1, self.n_heads, -1, -1)], dim=-1)
 
         drop_p = self.dropout if self.training else 0.0
-        y = F.scaled_dot_product_attention(q_full, k_full, v, dropout_p=drop_p, is_causal=True)
+        if self.qk_head_dim == self.v_head_dim:
+            y = F.scaled_dot_product_attention(q_full, k_full, v, dropout_p=drop_p, is_causal=True)
+        else:
+            # Manual causal attention when qk_head_dim != v_head_dim (avoids Flash/SDPA mismatch)
+            scale = self.qk_head_dim**-0.5
+            scores = torch.matmul(q_full, k_full.transpose(-2, -1)) * scale
+            causal = torch.triu(
+                torch.full((seq_len, seq_len), float("-inf"), device=x.device, dtype=scores.dtype),
+                diagonal=1,
+            )
+            attn = F.softmax(scores + causal, dim=-1, dtype=torch.float32).to(x.dtype)
+            if drop_p > 0.0:
+                attn = F.dropout(attn, p=drop_p, training=True)
+            y = torch.matmul(attn, v)
         y = y.transpose(1, 2).contiguous().view(bsz, seq_len, self.n_heads * self.v_head_dim)
         return self.o_proj(y)
 '''
@@ -693,12 +709,17 @@ class MoldLLM(nn.Module):
         for _ in range(max_new_tokens):
             idx_cond = input_ids[:, -max_seq_len:]
             logits, _ = self(idx_cond)
-            next_logits = logits[:, -1, :] / max(temperature, 1e-6)
-            if top_k is not None:
-                v, _ = torch.topk(next_logits, min(top_k, next_logits.size(-1)))
-                next_logits[next_logits < v[:, [-1]]] = float("-inf")
-            probs = F.softmax(next_logits, dim=-1)
-            next_token = torch.multinomial(probs, num_samples=1)
+            next_logits = logits[:, -1, :].float()
+            if temperature <= 1e-6:
+                next_token = torch.argmax(next_logits, dim=-1, keepdim=True)
+            else:
+                next_logits = next_logits / temperature
+                if top_k is not None and top_k > 0:
+                    k = min(top_k, next_logits.size(-1))
+                    v, _ = torch.topk(next_logits, k)
+                    next_logits[next_logits < v[:, [-1]]] = float("-inf")
+                probs = F.softmax(next_logits, dim=-1)
+                next_token = torch.multinomial(probs, num_samples=1)
             input_ids = torch.cat((input_ids, next_token), dim=1)
         return input_ids
 '''
