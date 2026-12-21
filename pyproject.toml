@@ -9,6 +9,7 @@ dependencies = [
     "mold-core",
     "mold-cli",
     "mold-server",
+    "mold-runtime",
 ]
 
 [dependency-groups]
@@ -27,6 +28,7 @@ members = ["packages/*"]
 mold-core = { workspace = true }
 mold-cli = { workspace = true }
 mold-server = { workspace = true }
+mold-runtime = { workspace = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -40,4 +42,4 @@ target-version = "py311"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["mold_core", "mold_cli", "mold_server"]
+known-first-party = ["mold_core", "mold_cli", "mold_server", "mold_runtime"]

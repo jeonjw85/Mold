@@ -1,0 +1,22 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mold-runtime"
+version = "0.1.0"
+description = "From-scratch LLM execution runtime: BPE tokenizer, memmap data sharder, PyTorch pretrainer, and export"
+requires-python = ">=3.11"
+dependencies = [
+    "mold-core",
+    "numpy>=2.0",
+    "safetensors>=0.5",
+    "tokenizers>=0.20,<1.0",
+    "torch>=2.5",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mold_runtime"]
+
+[tool.uv.sources]
+mold-core = { workspace = true }
