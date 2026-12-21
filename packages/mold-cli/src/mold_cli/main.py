@@ -540,6 +540,9 @@ def build_cmd(
     lr: Annotated[float, typer.Option("--lr")] = 1e-3,
     schedule: Annotated[Literal["wsd", "cosine", "constant"], typer.Option("--schedule")] = "wsd",
     device: Annotated[Literal["auto", "cuda", "mps", "cpu"], typer.Option("--device")] = "auto",
+    backend: Annotated[
+        Literal["pytorch_local", "mlx_local"], typer.Option("--backend", "-b")
+    ] = "pytorch_local",
     gguf: Annotated[Literal["f16", "f32", "none"], typer.Option("--gguf")] = "f16",
 ) -> None:
     """Run an end-to-end from-scratch LLM build (Tokenizer -> Shards -> Pretrain -> Export)."""
@@ -574,6 +577,7 @@ def build_cmd(
         corpus_paths=corpus,
         vocab_size=vocab_size,
         train_config=cfg,
+        backend=backend,
         export_gguf_dtype=None if gguf == "none" else gguf,
         on_step=_on_step,
     )

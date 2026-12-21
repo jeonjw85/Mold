@@ -15,6 +15,7 @@ import type { ArchitectureSpec, TrainJobStatus, TrainStepEvent } from "../types"
 
 interface TrainWorkbenchViewProps {
   spec: ArchitectureSpec;
+  mlxAvailable: boolean;
   onOpenPlayground: (checkpointDir: string) => void;
 }
 
@@ -195,9 +196,16 @@ function LrAndGradChart({ metrics }: { metrics: TrainStepEvent[] }) {
   );
 }
 
-export function TrainWorkbenchView({ spec, onOpenPlayground }: TrainWorkbenchViewProps) {
+export function TrainWorkbenchView({
+  spec,
+  mlxAvailable,
+  onOpenPlayground,
+}: TrainWorkbenchViewProps) {
   const [runName, setRunName] = useState(() => `${spec.name}-pretrain`);
   const [smokeScale, setSmokeScale] = useState(true);
+  const [backend, setBackend] = useState<"pytorch_local" | "mlx_local">(
+    mlxAvailable ? "mlx_local" : "pytorch_local",
+  );
   const [maxSteps, setMaxSteps] = useState(40);
   const [seqLen, setSeqLen] = useState(64);
   const [batchSize, setBatchSize] = useState(4);
@@ -249,6 +257,7 @@ export function TrainWorkbenchView({ spec, onOpenPlayground }: TrainWorkbenchVie
         micro_batch_size: batchSize,
         lr,
         lr_schedule: schedule,
+        backend,
         device,
         precision: "auto",
         vocab_size: vocabSize,
@@ -318,6 +327,37 @@ export function TrainWorkbenchView({ spec, onOpenPlayground }: TrainWorkbenchVie
             </label>
           </div>
 
+          {/* Execution Backend Selector */}
+          <div className="space-y-1">
+            <span className="block text-[11px] text-slate-400">Training Backend</span>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setBackend("pytorch_local")}
+                className={`rounded-md border py-1.5 font-mono text-[11px] transition ${
+                  backend === "pytorch_local"
+                    ? "border-cyan-400/70 bg-cyan-500/15 text-cyan-200"
+                    : "border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                PyTorch (MPS/CUDA)
+              </button>
+              <button
+                type="button"
+                disabled={!mlxAvailable}
+                onClick={() => setBackend("mlx_local")}
+                title={mlxAvailable ? "Native Apple Silicon Metal MLX" : "Requires Apple Silicon macOS"}
+                className={`rounded-md border py-1.5 font-mono text-[11px] transition disabled:opacity-35 ${
+                  backend === "mlx_local"
+                    ? "border-violet-400/70 bg-violet-500/15 text-violet-200"
+                    : "border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                Apple MLX
+              </button>
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
               <span className="mb-1 block text-[11px] text-slate-400">Max Steps</span>
@@ -342,6 +382,37 @@ export function TrainWorkbenchView({ spec, onOpenPlayground }: TrainWorkbenchVie
                 className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100"
               />
             </label>
+          </div>
+
+          {/* Execution Backend Selector */}
+          <div className="space-y-1">
+            <span className="block text-[11px] text-slate-400">Training Backend</span>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setBackend("pytorch_local")}
+                className={`rounded-md border py-1.5 font-mono text-[11px] transition ${
+                  backend === "pytorch_local"
+                    ? "border-cyan-400/70 bg-cyan-500/15 text-cyan-200"
+                    : "border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                PyTorch (MPS/CUDA)
+              </button>
+              <button
+                type="button"
+                disabled={!mlxAvailable}
+                onClick={() => setBackend("mlx_local")}
+                title={mlxAvailable ? "Native Apple Silicon Metal MLX" : "Requires Apple Silicon macOS"}
+                className={`rounded-md border py-1.5 font-mono text-[11px] transition disabled:opacity-35 ${
+                  backend === "mlx_local"
+                    ? "border-violet-400/70 bg-violet-500/15 text-violet-200"
+                    : "border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                Apple MLX
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2">

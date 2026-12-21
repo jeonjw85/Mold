@@ -5,12 +5,14 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel
 
 from mold_core.ir import ArchitectureSpec
 from mold_runtime.data import ShardManifest, build_memmap_shards, get_sample_corpus
 from mold_runtime.export import ExportArtifact, export_gguf, export_safetensors_bundle
+from mold_runtime.mlx_backend import run_mlx_pretrain
 from mold_runtime.tokenizer import TokenizerManifest, iter_corpus_texts, train_bpe_tokenizer
 from mold_runtime.train import PretrainRunConfig, TrainRunResult, TrainStepEvent, run_pretrain
 
@@ -29,6 +31,7 @@ def run_e2e_build(
     corpus_paths: list[Path] | None = None,
     vocab_size: int | None = None,
     train_config: PretrainRunConfig | None = None,
+    backend: Literal["pytorch_local", "mlx_local"] = "pytorch_local",
     export_gguf_dtype: str | None = "f16",
     on_step: Callable[[TrainStepEvent], None] | None = None,
     stop_event: threading.Event | None = None,
@@ -57,14 +60,24 @@ def run_e2e_build(
     cfg = (train_config or PretrainRunConfig()).model_copy(
         update={"output_dir": str(root / "run")}
     )
-    train_result = run_pretrain(
-        spec=spec,
-        shard_dir=shard_dir,
-        tokenizer_path_or_dir=tok_dir,
-        config=cfg,
-        on_step=on_step,
-        stop_event=stop_event,
-    )
+    if backend == "mlx_local":
+        train_result = run_mlx_pretrain(
+            spec=spec,
+            shard_dir=shard_dir,
+            tokenizer_path_or_dir=tok_dir,
+            config=cfg,
+            on_step=on_step,
+            stop_event=stop_event,
+        )
+    else:
+        train_result = run_pretrain(
+            spec=spec,
+            shard_dir=shard_dir,
+            tokenizer_path_or_dir=tok_dir,
+            config=cfg,
+            on_step=on_step,
+            stop_event=stop_event,
+        )
 
     export_dir = root / "export"
     exports: list[ExportArtifact] = [

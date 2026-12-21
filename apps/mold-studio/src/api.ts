@@ -33,6 +33,7 @@ export const api = {
       version: string;
       arch_file: string | null;
       torch_available: boolean;
+      mlx_available: boolean;
     }>("/api/health"),
 
   listPresets: () => requestJson<PresetSummary[]>("/api/presets"),
@@ -98,6 +99,7 @@ export const api = {
     micro_batch_size: number;
     lr: number;
     lr_schedule: "wsd" | "cosine" | "constant";
+    backend: "pytorch_local" | "mlx_local";
     device: "auto" | "cuda" | "mps" | "cpu";
     precision: "auto" | "bf16" | "fp16" | "fp32";
     vocab_size: number;

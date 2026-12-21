@@ -28,6 +28,10 @@ from mold_core.presets import get_preset, list_presets
 from mold_server.runtime_routes import register_runtime_routes
 
 
+def _mlx_available() -> bool:
+    return importlib.util.find_spec("mlx") is not None
+
+
 def _torch_available() -> bool:
     return importlib.util.find_spec("torch") is not None
 
@@ -134,6 +138,7 @@ def create_app(
             "version": "0.1.0",
             "arch_file": str(resolved_arch_file) if resolved_arch_file else None,
             "torch_available": _torch_available(),
+            "mlx_available": _mlx_available(),
         }
 
     @app.get("/api/presets", response_model=list[PresetSummary])

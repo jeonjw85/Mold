@@ -14,6 +14,12 @@ from mold_runtime.export import (
     inspect_gguf_header,
     list_checkpoints,
 )
+from mold_runtime.mlx_backend import (
+    build_mlx_model,
+    count_mlx_params,
+    mlx_available,
+    run_mlx_pretrain,
+)
 from mold_runtime.pipeline import BuildResult, run_e2e_build
 from mold_runtime.playground import (
     GeneratedTokenStats,
@@ -55,7 +61,9 @@ __all__ = [
     "TrainRunResult",
     "TrainStepEvent",
     "build_memmap_shards",
+    "build_mlx_model",
     "compute_lr",
+    "count_mlx_params",
     "export_gguf",
     "export_safetensors_bundle",
     "generate_with_logprobs",
@@ -67,8 +75,10 @@ __all__ = [
     "list_checkpoints",
     "load_shard_manifest",
     "load_tokenizer",
+    "mlx_available",
     "resolve_device",
     "run_e2e_build",
+    "run_mlx_pretrain",
     "run_pretrain",
     "train_bpe_tokenizer",
 ]

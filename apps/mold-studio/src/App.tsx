@@ -38,6 +38,7 @@ export function App() {
   const [archFile, setArchFile] = useState<string | null>(null);
   const [presets, setPresets] = useState<PresetSummary[]>([]);
   const [torchAvailable, setTorchAvailable] = useState(false);
+  const [mlxAvailable, setMlxAvailable] = useState(false);
 
   const [sim, setSim] = useState<TrainingSimConfig>(DEFAULT_SIM);
   const [report, setReport] = useState<AnalysisReport | null>(null);
@@ -73,6 +74,7 @@ export function App() {
         ]);
         if (cancelled) return;
         setTorchAvailable(health.torch_available);
+        setMlxAvailable(health.mlx_available);
         setPresets(presetList);
         setSpec(ws.spec);
         setArchFile(ws.arch_file);
@@ -300,6 +302,7 @@ export function App() {
           {activeTab === "train" && (
             <TrainWorkbenchView
               spec={spec}
+              mlxAvailable={mlxAvailable}
               onOpenPlayground={(ckptDir) => {
                 setPlaygroundCkpt(ckptDir);
                 setActiveTab("playground");

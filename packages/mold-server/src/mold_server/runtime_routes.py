@@ -62,6 +62,7 @@ class TrainStartRequest(BaseModel):
     micro_batch_size: int = Field(default=4, ge=1, le=64)
     lr: float = Field(default=2e-3, gt=0)
     lr_schedule: Literal["wsd", "cosine", "constant"] = "wsd"
+    backend: Literal["pytorch_local", "mlx_local"] = "pytorch_local"
     device: Literal["auto", "cuda", "mps", "cpu"] = "auto"
     precision: Literal["auto", "bf16", "fp16", "fp32"] = "auto"
     vocab_size: int = Field(default=1024, ge=260, le=65536)
@@ -252,6 +253,7 @@ class RuntimeManager:
                     corpus_paths=[corpus_file],
                     vocab_size=req.vocab_size,
                     train_config=cfg,
+                    backend=req.backend,
                     export_gguf_dtype="f16" if req.export_gguf else None,
                     on_step=_on_step,
                     stop_event=stop_ev,
