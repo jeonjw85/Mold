@@ -708,13 +708,24 @@ def run_pipeline_cmd(
     max_steps: Annotated[
         int | None, typer.Option("--max-steps", "-s", help="Override step count for train stages")
     ] = None,
+    use_sample_corpus: Annotated[
+        bool,
+        typer.Option(
+            "--use-sample-corpus",
+            help="Allow falling back to built-in sample corpus if input glob matches no files",
+        ),
+    ] = False,
     device: Annotated[Literal["auto", "cuda", "mps", "cpu"], typer.Option("--device")] = "auto",
 ) -> None:
     """Execute the declarative stage pipeline defined in `mold.yaml`."""
     from mold_runtime import run_project_pipeline
 
     res = run_project_pipeline(
-        project_yaml, work_dir=work_dir, max_steps_override=max_steps, device=device
+        project_yaml,
+        work_dir=work_dir,
+        max_steps_override=max_steps,
+        use_sample_corpus=use_sample_corpus,
+        device=device,
     )
     console.print(
         Panel.fit(

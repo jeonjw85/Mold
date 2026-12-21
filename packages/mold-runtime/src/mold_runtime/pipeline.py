@@ -155,13 +155,30 @@ def run_e2e_build(
     return result
 
 
-def _resolve_glob_texts(base_dir: Path, pattern: str) -> list[str]:
+def _resolve_stage_output(out_root: Path, output_rel: str) -> Path:
+    rel_path = Path(output_rel)
+    if rel_path.is_absolute():
+        raise ValueError(f"Stage output path must be relative to work_dir, got '{output_rel}'.")
+    resolved = (out_root / rel_path).resolve()
+    if not resolved.is_relative_to(out_root):
+        raise ValueError(f"Stage output path escapes work_dir: '{output_rel}'.")
+    return resolved
+
+
+def _resolve_glob_texts(
+    base_dir: Path, pattern: str, *, use_sample_corpus: bool = False
+) -> list[str]:
     pat_path = Path(pattern)
     search_pat = str(pat_path if pat_path.is_absolute() else (base_dir / pattern))
     matched = [Path(p) for p in sorted(glob.glob(search_pat)) if Path(p).is_file()]
     if matched:
         return ingest_documents(matched)
-    return get_sample_corpus(repeat=40)
+    if use_sample_corpus:
+        return get_sample_corpus(repeat=40)
+    raise FileNotFoundError(
+        f"No input corpus files matched '{pattern}' under '{base_dir}'. "
+        "Add dataset files or pass `use_sample_corpus=True` (--use-sample-corpus)."
+    )
 
 
 def _load_jsonl_models(path: Path, model_cls: type[BaseModel]) -> list:
@@ -182,6 +199,7 @@ def run_project_pipeline(
     work_dir: str | Path | None = None,
     *,
     max_steps_override: int | None = None,
+    use_sample_corpus: bool = False,
     device: Literal["auto", "cuda", "mps", "cpu"] = "auto",
     on_step: Callable[[TrainStepEvent], None] | None = None,
 ) -> ProjectPipelineResult:
@@ -222,8 +240,10 @@ def run_project_pipeline(
 
     for idx, stage in enumerate(project.pipeline):
         if isinstance(stage, TokenizerStageConfig):
-            texts = _resolve_glob_texts(project_root, stage.input)
-            target_dir = (out_root / stage.output).resolve()
+            texts = _resolve_glob_texts(
+                project_root, stage.input, use_sample_corpus=use_sample_corpus
+            )
+            target_dir = _resolve_stage_output(out_root, stage.output)
             _, tok_manifest = train_bpe_tokenizer(texts, target_dir, vocab_size=stage.vocab_size)
             tok_dir = target_dir
             if tok_manifest.actual_vocab_size > spec.vocab_size:
@@ -234,9 +254,11 @@ def run_project_pipeline(
         elif isinstance(stage, DataPrepStageConfig):
             if tok_dir is None:
                 raise ValueError("`data_prep` stage requires an earlier `tokenizer_train` stage.")
-            texts = _resolve_glob_texts(project_root, stage.input)
+            texts = _resolve_glob_texts(
+                project_root, stage.input, use_sample_corpus=use_sample_corpus
+            )
             tok = load_tokenizer(tok_dir)
-            target_dir = (out_root / stage.output).resolve()
+            target_dir = _resolve_stage_output(out_root, stage.output)
             shard_manifest = build_memmap_shards(texts, tok, target_dir)
             shard_dir = target_dir
             seq_len = min(stage.seq_len, spec.max_seq_len)
@@ -253,6 +275,11 @@ def run_project_pipeline(
                 if max_steps_override is not None
                 else max(1, stage.max_tokens // tok_per_step)
             )
+            if use_sample_corpus and max_steps_override is None and steps > 500:
+                raise ValueError(
+                    f"Refusing to run {steps:,} steps on the tiny built-in sample corpus. "
+                    "Pass `--max-steps` (max_steps_override) explicitly when using sample corpus."
+                )
             cfg = PretrainRunConfig(
                 run_name=project.project,
                 output_dir=str(out_root / f"stage_{idx}_pretrain"),
@@ -336,7 +363,7 @@ def run_project_pipeline(
         elif isinstance(stage, ExportStageConfig):
             if active_checkpoint is None:
                 raise ValueError("`export` stage requires an active checkpoint.")
-            exp_root = (out_root / stage.output).resolve()
+            exp_root = _resolve_stage_output(out_root, stage.output)
             for tgt in stage.targets:
                 if tgt == "safetensors":
                     exports.append(

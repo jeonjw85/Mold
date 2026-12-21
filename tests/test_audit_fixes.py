@@ -60,6 +60,7 @@ from mold_runtime import (
 )
 from mold_runtime.collector import _robots_allowed, _validate_public_url
 from mold_runtime.curator import _MinHashLSH
+from mold_runtime.export import _permute_neox_to_ggml_norm
 from mold_runtime.posttrain import DpoExample, _sequence_completion_logprob
 from mold_runtime.train import resolve_precision
 from mold_server import create_app
@@ -290,7 +291,7 @@ def test_posttrain_long_prompt_eval_bpb_lora_roundtrip_and_playground(tmp_path: 
     )
     ckpt = build.training.checkpoint_dir
 
-    # #6 Standard llama.cpp GGUF layout + Q8_0 smaller than F16
+    # #6 Standard llama.cpp GGUF layout + BPE merges + token_type + Q8_0 smaller than F16
     q8_art = next(e for e in build.exports if e.format == "gguf_q8_0")
     f16_art = export_gguf(ckpt, tmp_path / "model-f16.gguf", dtype="f16")
     header = inspect_gguf_header(q8_art.output_path)
@@ -298,6 +299,9 @@ def test_posttrain_long_prompt_eval_bpb_lora_roundtrip_and_playground(tmp_path: 
     assert "token_embd.weight" in header["tensor_names"]
     assert "blk.0.attn_q.weight" in header["tensor_names"]
     assert "tokenizer.ggml.tokens" in header["metadata"]
+    assert header["metadata"]["tokenizer.ggml.pre"] == "default"
+    assert len(header["metadata"]["tokenizer.ggml.merges"]) > 0
+    assert 3 in header["metadata"]["tokenizer.ggml.token_type"]
     assert q8_art.size_bytes < f16_art.size_bytes
 
     # #5 Overlong prompts are skipped instead of computing loss on prompt tokens
@@ -471,8 +475,117 @@ def test_declarative_mold_yaml_pipeline_vocab_floor_precision_and_spec_validate(
         ],
     )
     yaml_path = proj.save_yaml(proj_dir / "mold.yaml")
-    res = run_project_pipeline(yaml_path, max_steps_override=2, device="cpu")
+
+    # Missing input files must raise FileNotFoundError (no silent fake-corpus fallback)
+    with pytest.raises(FileNotFoundError, match="No input corpus files matched"):
+        run_project_pipeline(yaml_path, max_steps_override=2, device="cpu")
+
+    # Path traversal in stage.output must be rejected
+    bad_proj = proj.model_copy(deep=True)
+    bad_proj.pipeline[0].output = "../escape"  # type: ignore[union-attr]
+    bad_yaml = bad_proj.save_yaml(proj_dir / "bad_mold.yaml")
+    with pytest.raises(ValueError, match="escapes work_dir"):
+        run_project_pipeline(bad_yaml, max_steps_override=2, use_sample_corpus=True, device="cpu")
+
+    # Refusing runaway Chinchilla step count on built-in tiny sample corpus without --max-steps
+    huge_proj = proj.model_copy(deep=True)
+    huge_proj.pipeline[2].max_tokens = 10_000_000  # type: ignore[union-attr]
+    huge_yaml = huge_proj.save_yaml(proj_dir / "huge_mold.yaml")
+    with pytest.raises(ValueError, match="--max-steps"):
+        run_project_pipeline(huge_yaml, use_sample_corpus=True, device="cpu")
+
+    # Explicit opt-in with sample corpus & max_steps_override succeeds end-to-end
+    res = run_project_pipeline(
+        yaml_path, max_steps_override=2, use_sample_corpus=True, device="cpu"
+    )
     assert res.executed_stages == ["tokenizer_train", "data_prep", "pretrain", "sft", "export"]
     assert res.active_checkpoint is not None
     assert len(res.posttrain_results) == 1
     assert {e.format for e in res.exports} == {"safetensors", "gguf_q8_0"}
+
+
+def test_generate_safe_mla_asymmetric_rope_and_mlx_moe_tie_free() -> None:
+    import numpy as np
+
+    # 1. MoldLLM.generate handles temperature=0.0 and top_k=0 without crashing
+    spec = _tiny_llama(d_model=32, seq_len=16)
+    model, _ = instantiate_model_from_spec(spec)
+    model.eval()
+    idx = torch.tensor([[1, 2, 3]], dtype=torch.long)
+    out_greedy = model.generate(idx, max_new_tokens=3, temperature=0.0, top_k=0)
+    out_topk0 = model.generate(idx, max_new_tokens=3, temperature=0.8, top_k=0)
+    assert out_greedy.shape == (1, 6)
+    assert out_topk0.shape == (1, 6)
+
+    # 2. PyTorch MLA with asymmetric qk_head_dim (32) != v_head_dim (16) and rope_style parity
+    def _mla_spec(rope_style: str) -> ArchitectureSpec:
+        return ArchitectureSpec(
+            name=f"mla-{rope_style}",
+            vocab_size=128,
+            max_seq_len=32,
+            d_model=32,
+            pos_encoding=PosEncodingConfig(type="rope", rope_style=rope_style),  # type: ignore[arg-type]
+            stages=[
+                BlockStage(
+                    name="s",
+                    repeat=1,
+                    blocks=[
+                        BlockSpec(
+                            name="b",
+                            mixer=MlaMixer(
+                                n_heads=2,
+                                kv_lora_rank=16,
+                                qk_nope_head_dim=24,
+                                qk_rope_head_dim=8,
+                                v_head_dim=16,
+                                dropout=0.1,
+                            ),
+                            ffn=MoEFfn(
+                                intermediate_size=32,
+                                num_experts=4,
+                                top_k=2,
+                                router_aux_loss_coef=0.1,
+                            ),
+                        )
+                    ],
+                )
+            ],
+        )
+
+    torch.manual_seed(123)
+    m_inter, _ = instantiate_model_from_spec(_mla_spec("interleaved"))
+    m_neox, _ = instantiate_model_from_spec(_mla_spec("neox"))
+    m_neox.load_state_dict(m_inter.state_dict())
+    m_inter.eval()
+    m_neox.eval()
+    x = torch.randint(0, 128, (2, 8))
+    with torch.no_grad():
+        y_inter, _ = m_inter(x)
+        y_neox, _ = m_neox(x)
+    assert y_inter.shape == (2, 8, 128)
+    assert not torch.allclose(y_inter, y_neox, atol=1e-4)
+
+    # 3. GGUF neox -> GGML_ROPE_TYPE_NORM permutation exactness
+    w = np.arange(2 * 8 * 4, dtype=np.float32).reshape(16, 4)
+    perm = _permute_neox_to_ggml_norm(w, n_heads=2)
+    # Head 0 neox rows: [re0, re1, re2, re3, im0, im1, im2, im3]
+    # Interleaved rows: [re0, im0, re1, im1, re2, im2, re3, im3]
+    assert np.array_equal(perm[0], w[0])
+    assert np.array_equal(perm[1], w[4])
+    assert np.array_equal(perm[2], w[1])
+    assert np.array_equal(perm[3], w[5])
+
+    # 4. MLXMoE tie-free Top-K + MLXMLA rope_style/dropout
+    if mlx_available():
+        import mlx.core as mx
+
+        mlx_m = build_mlx_model(_mla_spec("neox"))
+        # Force exact 4-way tie in MoE router logits (all zeros)
+        moe = mlx_m.blocks[0].ffn
+        moe.router.weight = mx.zeros_like(moe.router.weight)
+        mlx_m.train()
+        out, aux = mlx_m(mx.array([[1, 2, 3, 4]], dtype=mx.int32))
+        mx.eval(out, aux)
+        # With 4-way tie: p_i = 0.25 for all i, exact top_k=2 => sum(f_i) == 1.0 =>
+        # aux = coef * E * sum(f_i * 0.25) = 0.1 * 4 * 0.25 = 0.10 (NOT 0.20 from 4-expert tie!)
+        assert float(aux.item()) == pytest.approx(0.1, abs=1e-4)
