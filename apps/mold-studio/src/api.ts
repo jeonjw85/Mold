@@ -311,6 +311,7 @@ export const api = {
     urls?: string[];
     respect_robots?: boolean;
     max_docs: number;
+    max_mb: number;
     run_curator: boolean;
   }) =>
     requestJson<CollectResult>(

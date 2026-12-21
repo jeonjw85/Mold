@@ -70,6 +70,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
   const [urlLines, setUrlLines] = useState("");
   const [respectRobots, setRespectRobots] = useState(true);
   const [maxDocs, setMaxDocs] = useState(30);
+  const [maxMb, setMaxMb] = useState(200);
   const [autoCurate, setAutoCurate] = useState(true);
   const [collecting, setCollecting] = useState(false);
   const [collectResult, setCollectResult] = useState<CollectResult | null>(null);
@@ -123,6 +124,7 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
           .filter(Boolean),
         respect_robots: respectRobots,
         max_docs: maxDocs,
+        max_mb: maxMb,
         run_curator: autoCurate,
       });
       setCollectResult(res);
@@ -366,17 +368,32 @@ export function DataCuratorView({ onUseDatasetForTrain }: DataCuratorViewProps) 
                 </>
               )}
 
-              <label className="block">
-                <span className="mb-1 block text-[11px] text-slate-400">Max Documents</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={5000}
-                  value={maxDocs}
-                  onChange={(e) => setMaxDocs(Math.max(1, Number(e.target.value) || 20))}
-                  className="w-full rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-100"
-                />
-              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block">
+                  <span className="mb-1 block text-[11px] text-slate-400">Max Documents</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={5000}
+                    value={maxDocs}
+                    onChange={(e) => setMaxDocs(Math.max(1, Number(e.target.value) || 20))}
+                    className="w-full rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-100"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[11px] text-slate-400">Max Total Size (MB)</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={2048}
+                    value={maxMb}
+                    onChange={(e) =>
+                      setMaxMb(Math.min(2048, Math.max(1, Number(e.target.value) || 200)))
+                    }
+                    className="w-full rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-100"
+                  />
+                </label>
+              </div>
 
               <label className="flex cursor-pointer items-center justify-between rounded-md border border-slate-800 bg-slate-950/60 px-2.5 py-1.5">
                 <span className="text-xs text-slate-300">Auto-Curate (Filter + PII + MinHash)</span>
