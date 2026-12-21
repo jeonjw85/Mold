@@ -51,13 +51,26 @@ fn port_in_use(addr: &str) -> bool {
 }
 
 fn candidate_binaries(name: &str) -> Vec<PathBuf> {
-    let mut out = vec![PathBuf::from(name)];
-    if let Ok(home) = env::var("HOME") {
-        out.push(PathBuf::from(&home).join(".local/bin").join(name));
-        out.push(PathBuf::from(&home).join(".cargo/bin").join(name));
+    #[cfg(windows)]
+    let bin_name = format!("{}.exe", name);
+    #[cfg(not(windows))]
+    let bin_name = name.to_string();
+
+    let mut out = vec![PathBuf::from(&bin_name)];
+    #[cfg(windows)]
+    if let Ok(profile) = env::var("USERPROFILE") {
+        out.push(PathBuf::from(&profile).join(".local\\bin").join(&bin_name));
+        out.push(PathBuf::from(&profile).join(".cargo\\bin").join(&bin_name));
     }
-    out.push(PathBuf::from("/opt/homebrew/bin").join(name));
-    out.push(PathBuf::from("/usr/local/bin").join(name));
+    #[cfg(not(windows))]
+    {
+        if let Ok(home) = env::var("HOME") {
+            out.push(PathBuf::from(&home).join(".local/bin").join(&bin_name));
+            out.push(PathBuf::from(&home).join(".cargo/bin").join(&bin_name));
+        }
+        out.push(PathBuf::from("/opt/homebrew/bin").join(&bin_name));
+        out.push(PathBuf::from("/usr/local/bin").join(&bin_name));
+    }
     out
 }
 
@@ -84,6 +97,14 @@ fn terminate_backend_tree(child: &mut Child) {
             std::thread::sleep(Duration::from_millis(50));
         }
         let _ = Command::new("kill").args(["-KILL", &pgid]).status();
+    }
+    #[cfg(windows)]
+    {
+        let _ = Command::new("taskkill")
+            .args(["/PID", &child.id().to_string(), "/T", "/F"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
     }
     let _ = child.kill();
     let _ = child.wait();
