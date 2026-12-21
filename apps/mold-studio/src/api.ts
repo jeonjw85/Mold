@@ -3,11 +3,15 @@ import type {
   ArchitectureSpec,
   CheckpointInfo,
   CodegenResponse,
+  CollectResult,
+  CollectSource,
+  CollectedDatasetInfo,
   CurateResponse,
   CuratorConfig,
   EvalReport,
   ExportArtifact,
   GenerationResult,
+  HfDatasetPreset,
   MetaVerifyResponse,
   PostTrainResult,
   PresetSummary,
@@ -88,6 +92,7 @@ export const api = {
   tokenizerTrain: (payload: {
     vocab_size: number;
     corpus_text?: string | null;
+    dataset_path?: string | null;
     use_sample_corpus: boolean;
   }) =>
     requestJson<{ manifest: TokenizerManifest; samples: TokenizeInspection[] }>(
@@ -117,6 +122,7 @@ export const api = {
     precision: "auto" | "bf16" | "fp16" | "fp32";
     vocab_size: number;
     corpus_text?: string | null;
+    dataset_path?: string | null;
     use_sample_corpus: boolean;
     smoke_scale: boolean;
     export_gguf: boolean;
@@ -202,4 +208,28 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+
+  collectPresets: () => requestJson<HfDatasetPreset[]>("/api/collect/presets"),
+
+  collectRun: (payload: {
+    source: CollectSource;
+    name: string;
+    hf_preset?: string | null;
+    hf_repo_id?: string | null;
+    hf_config?: string;
+    wiki_lang?: string;
+    wiki_query?: string | null;
+    arxiv_query?: string;
+    git_target?: string | null;
+    urls?: string[];
+    respect_robots?: boolean;
+    max_docs: number;
+    run_curator: boolean;
+  }) =>
+    requestJson<CollectResult>("/api/collect/run", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  listDatasets: () => requestJson<CollectedDatasetInfo[]>("/api/datasets"),
 };

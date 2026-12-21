@@ -489,3 +489,39 @@ export interface RegressionComparison {
   improved_perplexity: boolean;
   regressed: boolean;
 }
+
+// --- Automated Data Collector Types ---
+
+export type CollectSource = "hf_dataset" | "wikipedia" | "arxiv" | "git_repo" | "urls";
+
+export interface HfDatasetPreset {
+  id: string;
+  label: string;
+  repo_id: string;
+  config: string;
+  split: string;
+  text_column: string;
+  language: string;
+  description: string;
+}
+
+export interface CollectResult {
+  dataset_name: string;
+  source: string;
+  raw_docs: number;
+  kept_docs: number;
+  skipped_items: number;
+  total_chars: number;
+  dataset_path: string | null;
+  curator_report: CuratorReport | null;
+  preview_docs: string[];
+  elapsed_sec: number;
+}
+
+export interface CollectedDatasetInfo {
+  name: string;
+  source: string;
+  path: string;
+  num_docs: number;
+  total_chars: number;
+}

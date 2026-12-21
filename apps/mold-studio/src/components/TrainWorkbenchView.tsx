@@ -11,11 +11,17 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import { fmtBytes, fmtNum } from "../format";
-import type { ArchitectureSpec, TrainJobStatus, TrainStepEvent } from "../types";
+import type {
+  ArchitectureSpec,
+  CollectedDatasetInfo,
+  TrainJobStatus,
+  TrainStepEvent,
+} from "../types";
 
 interface TrainWorkbenchViewProps {
   spec: ArchitectureSpec;
   mlxAvailable: boolean;
+  initialDatasetPath?: string | null;
   onOpenPlayground: (checkpointDir: string) => void;
 }
 
@@ -199,9 +205,12 @@ function LrAndGradChart({ metrics }: { metrics: TrainStepEvent[] }) {
 export function TrainWorkbenchView({
   spec,
   mlxAvailable,
+  initialDatasetPath,
   onOpenPlayground,
 }: TrainWorkbenchViewProps) {
   const [runName, setRunName] = useState(() => `${spec.name}-pretrain`);
+  const [datasets, setDatasets] = useState<CollectedDatasetInfo[]>([]);
+  const [selectedDataset, setSelectedDataset] = useState<string>(initialDatasetPath ?? "");
   const [smokeScale, setSmokeScale] = useState(true);
   const [backend, setBackend] = useState<"pytorch_local" | "mlx_local">(
     mlxAvailable ? "mlx_local" : "pytorch_local",
@@ -223,6 +232,17 @@ export function TrainWorkbenchView({
   useEffect(() => {
     setRunName(`${spec.name}-pretrain`);
   }, [spec.name]);
+
+  useEffect(() => {
+    api
+      .listDatasets()
+      .then(setDatasets)
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (initialDatasetPath) setSelectedDataset(initialDatasetPath);
+  }, [initialDatasetPath]);
 
   // Poll job status (fast 400ms while running, once on mount)
   useEffect(() => {
@@ -262,6 +282,7 @@ export function TrainWorkbenchView({
         precision: "auto",
         vocab_size: vocabSize,
         corpus_text: corpusText.trim() ? corpusText : null,
+        dataset_path: selectedDataset || null,
         use_sample_corpus: true,
         smoke_scale: smokeScale,
         export_gguf: exportGguf,
@@ -303,6 +324,22 @@ export function TrainWorkbenchView({
               onChange={(e) => setRunName(e.target.value)}
               className="w-full rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-100 outline-none focus:border-cyan-500"
             />
+          </label>
+
+          <label className="block">
+            <span className="mb-1 block text-[11px] text-slate-400">Training Corpus</span>
+            <select
+              value={selectedDataset}
+              onChange={(e) => setSelectedDataset(e.target.value)}
+              className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100"
+            >
+              <option value="">Built-in EN/KO/Code Starter Corpus</option>
+              {datasets.map((ds) => (
+                <option key={ds.path} value={ds.path}>
+                  {ds.name} ({ds.num_docs} docs, {ds.source})
+                </option>
+              ))}
+            </select>
           </label>
 
           {/* Smoke scale vs Exact spec */}

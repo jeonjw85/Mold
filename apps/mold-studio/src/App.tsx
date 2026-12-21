@@ -51,6 +51,7 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("composer");
   const [playgroundCkpt, setPlaygroundCkpt] = useState<string | null>(null);
+  const [selectedDatasetPath, setSelectedDatasetPath] = useState<string | null>(null);
   const [evalComparePair, setEvalComparePair] = useState<{
     base: string;
     candidate: string;
@@ -308,12 +309,20 @@ export function App() {
           </div>
         ) : (
           <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-            {activeTab === "curator" && <DataCuratorView />}
+            {activeTab === "curator" && (
+              <DataCuratorView
+                onUseDatasetForTrain={(dsPath) => {
+                  setSelectedDatasetPath(dsPath);
+                  setActiveTab("train");
+                }}
+              />
+            )}
             {activeTab === "tokenizer" && <TokenizerLabView />}
             {activeTab === "train" && (
               <TrainWorkbenchView
                 spec={spec}
                 mlxAvailable={mlxAvailable}
+                initialDatasetPath={selectedDatasetPath}
                 onOpenPlayground={(ckptDir) => {
                   setPlaygroundCkpt(ckptDir);
                   setActiveTab("playground");
