@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Copy, Plus, Sliders, Trash2, Wand2 } from "lucide-react";
 import type {
   ActivationType,
@@ -12,6 +13,7 @@ import type {
   NormConfig,
   PosEncodingType,
   ResidualScaling,
+  RopeStyle,
   SelectionTarget,
   SsmMixer,
 } from "../types";
@@ -27,6 +29,7 @@ function NumberInput({
   label,
   value,
   min = 1,
+  max,
   step = 1,
   onChange,
   hint,
@@ -34,10 +37,17 @@ function NumberInput({
   label: string;
   value: number;
   min?: number;
+  max?: number;
   step?: number;
   onChange: (val: number) => void;
   hint?: string;
 }) {
+  const [draft, setDraft] = useState(String(Number.isFinite(value) ? value : 0));
+
+  useEffect(() => {
+    setDraft(String(Number.isFinite(value) ? value : 0));
+  }, [value]);
+
   return (
     <label className="block">
       <div className="mb-1 flex items-center justify-between text-[11px] text-slate-400">
@@ -47,13 +57,67 @@ function NumberInput({
       <input
         type="number"
         min={min}
+        max={max}
         step={step}
-        value={Number.isFinite(value) ? value : 0}
+        value={draft}
         onChange={(e) => {
-          const parsed = Number(e.target.value);
-          if (Number.isFinite(parsed) && parsed >= min) onChange(parsed);
+          const raw = e.target.value;
+          setDraft(raw);
+          if (raw.trim() === "") return;
+          const parsed = Number(raw);
+          if (
+            Number.isFinite(parsed) &&
+            parsed >= min &&
+            (max === undefined || parsed <= max)
+          ) {
+            onChange(parsed);
+          }
+        }}
+        onBlur={() => {
+          const parsed = Number(draft);
+          if (
+            draft.trim() === "" ||
+            !Number.isFinite(parsed) ||
+            parsed < min ||
+            (max !== undefined && parsed > max)
+          ) {
+            setDraft(String(Number.isFinite(value) ? value : min));
+          }
         }}
         className="w-full rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-100 tabular-nums outline-none focus:border-cyan-500"
+      />
+    </label>
+  );
+}
+
+function NonEmptyTextInput({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+  return (
+    <label className="block flex-1">
+      <span className="mb-1 block text-[11px] text-slate-400">{label}</span>
+      <input
+        type="text"
+        value={draft}
+        onChange={(e) => {
+          const v = e.target.value;
+          setDraft(v);
+          if (v.trim().length > 0) onChange(v.trim());
+        }}
+        onBlur={() => {
+          if (!draft.trim()) setDraft(value);
+        }}
+        className="w-full rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-100 outline-none focus:border-cyan-500"
       />
     </label>
   );
@@ -285,6 +349,14 @@ export function InspectorPanel({
                 checked={spec.tie_word_embeddings}
                 onChange={(v) => onChange({ ...spec, tie_word_embeddings: v })}
               />
+              <NumberInput
+                label="emb_dropout"
+                value={spec.emb_dropout}
+                min={0}
+                max={0.9}
+                step={0.05}
+                onChange={(v) => onChange({ ...spec, emb_dropout: v })}
+              />
             </div>
 
             <div className="space-y-2 rounded-lg border border-slate-800/80 bg-slate-900/40 p-2.5">
@@ -310,32 +382,53 @@ export function InspectorPanel({
                 <option value="none">None (NoPE)</option>
               </select>
               {spec.pos_encoding.type === "rope" && (
-                <div className="grid grid-cols-2 gap-2">
-                  <NumberInput
-                    label="rope_theta"
-                    value={spec.pos_encoding.rope_theta}
-                    min={100}
-                    step={10000}
-                    onChange={(v) =>
-                      onChange({
-                        ...spec,
-                        pos_encoding: { ...spec.pos_encoding, rope_theta: v },
-                      })
-                    }
-                  />
-                  <NumberInput
-                    label="yarn_scale"
-                    value={spec.pos_encoding.yarn_scale}
-                    min={1}
-                    step={0.5}
-                    onChange={(v) =>
-                      onChange({
-                        ...spec,
-                        pos_encoding: { ...spec.pos_encoding, yarn_scale: v },
-                      })
-                    }
-                  />
-                </div>
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <NumberInput
+                      label="rope_theta"
+                      value={spec.pos_encoding.rope_theta}
+                      min={100}
+                      step={10000}
+                      onChange={(v) =>
+                        onChange({
+                          ...spec,
+                          pos_encoding: { ...spec.pos_encoding, rope_theta: v },
+                        })
+                      }
+                    />
+                    <NumberInput
+                      label="yarn_scale"
+                      value={spec.pos_encoding.yarn_scale}
+                      min={1}
+                      step={0.5}
+                      onChange={(v) =>
+                        onChange({
+                          ...spec,
+                          pos_encoding: { ...spec.pos_encoding, yarn_scale: v },
+                        })
+                      }
+                    />
+                  </div>
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] text-slate-400">rope_style</span>
+                    <select
+                      value={spec.pos_encoding.rope_style ?? "interleaved"}
+                      onChange={(e) =>
+                        onChange({
+                          ...spec,
+                          pos_encoding: {
+                            ...spec.pos_encoding,
+                            rope_style: e.target.value as RopeStyle,
+                          },
+                        })
+                      }
+                      className="w-full rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100 outline-none focus:border-cyan-500"
+                    >
+                      <option value="interleaved">interleaved (Meta / GGML)</option>
+                      <option value="neox">neox (HF Llama / Qwen / Mistral)</option>
+                    </select>
+                  </label>
+                </>
               )}
             </div>
 
@@ -390,20 +483,16 @@ export function InspectorPanel({
               const stage = spec.stages[idx];
               return (
                 <>
-                  <label className="block">
-                    <span className="mb-1 block text-[11px] text-slate-400">Stage Name</span>
-                    <input
-                      type="text"
-                      value={stage.name}
-                      onChange={(e) => {
-                        const stages = spec.stages.map((s, i) =>
-                          i === idx ? { ...s, name: e.target.value } : s,
-                        );
-                        onChange({ ...spec, stages });
-                      }}
-                      className="w-full rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-100 outline-none focus:border-cyan-500"
-                    />
-                  </label>
+                  <NonEmptyTextInput
+                    label="Stage Name"
+                    value={stage.name}
+                    onChange={(nextName) => {
+                      const stages = spec.stages.map((s, i) =>
+                        i === idx ? { ...s, name: nextName } : s,
+                      );
+                      onChange({ ...spec, stages });
+                    }}
+                  />
                   <NumberInput
                     label="Repeat Count (×)"
                     value={stage.repeat}
@@ -504,17 +593,13 @@ export function InspectorPanel({
             return (
               <div className="space-y-3.5">
                 <div className="flex items-end gap-2">
-                  <label className="flex-1">
-                    <span className="mb-1 block text-[11px] text-slate-400">Block Name</span>
-                    <input
-                      type="text"
-                      value={block.name}
-                      onChange={(e) =>
-                        updateBlock(stageIdx, blockIdx, { ...block, name: e.target.value })
-                      }
-                      className="w-full rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-100 outline-none focus:border-cyan-500"
-                    />
-                  </label>
+                  <NonEmptyTextInput
+                    label="Block Name"
+                    value={block.name}
+                    onChange={(nextName) =>
+                      updateBlock(stageIdx, blockIdx, { ...block, name: nextName })
+                    }
+                  />
                   {stage.blocks.length > 1 && (
                     <button
                       type="button"
@@ -676,6 +761,19 @@ export function InspectorPanel({
                           })
                         }
                       />
+                      <NumberInput
+                        label="attention dropout"
+                        value={mixer.dropout}
+                        min={0}
+                        max={0.9}
+                        step={0.05}
+                        onChange={(v) =>
+                          updateBlock(stageIdx, blockIdx, {
+                            ...block,
+                            mixer: { ...mixer, dropout: v },
+                          })
+                        }
+                      />
                     </div>
                   )}
 
@@ -762,6 +860,19 @@ export function InspectorPanel({
                           }
                         />
                       </div>
+                      <NumberInput
+                        label="attention dropout"
+                        value={mixer.dropout}
+                        min={0}
+                        max={0.9}
+                        step={0.05}
+                        onChange={(v) =>
+                          updateBlock(stageIdx, blockIdx, {
+                            ...block,
+                            mixer: { ...mixer, dropout: v },
+                          })
+                        }
+                      />
                     </div>
                   )}
 

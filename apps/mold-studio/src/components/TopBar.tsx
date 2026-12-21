@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -60,6 +61,11 @@ export function TopBar({
   metaResult,
   onVerifyMeta,
 }: TopBarProps) {
+  const [nameDraft, setNameDraft] = useState(modelName);
+  useEffect(() => {
+    setNameDraft(modelName);
+  }, [modelName]);
+
   const errorCount = report ? report.diagnostics.filter((d) => d.severity === "error").length : 0;
   const warnCount = report ? report.diagnostics.filter((d) => d.severity === "warning").length : 0;
   const isValid = errorCount === 0;
@@ -80,8 +86,15 @@ export function TopBar({
 
         <input
           type="text"
-          value={modelName}
-          onChange={(e) => onModelNameChange(e.target.value)}
+          value={nameDraft}
+          onChange={(e) => {
+            const v = e.target.value;
+            setNameDraft(v);
+            if (v.trim().length > 0) onModelNameChange(v.trim());
+          }}
+          onBlur={() => {
+            if (!nameDraft.trim()) setNameDraft(modelName);
+          }}
           aria-label="Architecture Name"
           className="w-40 rounded border border-transparent bg-slate-900/70 px-2 py-1 font-mono text-xs font-medium text-slate-100 outline-none transition hover:border-slate-700 focus:border-cyan-500/70 focus:bg-slate-900"
         />

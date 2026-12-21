@@ -106,11 +106,11 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
     try {
       const list = await api.listCheckpoints();
       setCheckpoints(list);
-      if (!selectedCkpt && list.length > 0) setSelectedCkpt(list[0].path);
+      setSelectedCkpt((prev) => prev || (list[0]?.path ?? ""));
     } catch {
       // ignore
     }
-  }, [selectedCkpt]);
+  }, []);
 
   useEffect(() => {
     refreshCheckpoints();
@@ -340,8 +340,17 @@ export function PostTrainView({ onOpenPlayground, onCompareInEval }: PostTrainVi
               Import into Mold Checkpoint
             </button>
             {importRes && (
-              <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-2 font-mono text-[10px] text-emerald-200">
-                Imported {importRes.architecture_name} ({importRes.mapped_tensors} tensors)
+              <div className="space-y-1.5">
+                <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-2 font-mono text-[10px] text-emerald-200">
+                  Imported {importRes.architecture_name} ({importRes.mapped_tensors} tensors)
+                </div>
+                {importRes.warnings && importRes.warnings.length > 0 && (
+                  <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 font-mono text-[10px] text-amber-200">
+                    {importRes.warnings.map((w, i) => (
+                      <div key={i}>⚠ {w}</div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

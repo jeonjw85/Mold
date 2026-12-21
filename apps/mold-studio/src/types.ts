@@ -9,10 +9,13 @@ export interface NormConfig {
   bias: boolean;
 }
 
+export type RopeStyle = "interleaved" | "neox";
+
 export interface PosEncodingConfig {
   type: PosEncodingType;
   rope_theta: number;
   yarn_scale: number;
+  rope_style?: RopeStyle;
 }
 
 export interface InitConfig {
@@ -97,6 +100,7 @@ export interface ArchitectureSpec {
   max_seq_len: number;
   d_model: number;
   tie_word_embeddings: boolean;
+  embed_scale?: number | null;
   emb_dropout: number;
   pos_encoding: PosEncodingConfig;
   final_norm: NormConfig;
@@ -448,6 +452,7 @@ export interface PretrainedImportResult {
   total_params: number;
   mapped_tensors: number;
   skipped_tensors: string[];
+  warnings?: string[];
 }
 
 export interface McqItemResult {

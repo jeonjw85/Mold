@@ -104,7 +104,16 @@ function LossChart({ metrics }: { metrics: TrainStepEvent[] }) {
           );
         })}
 
-        <path d={trainPath} fill="none" stroke="#22d3ee" strokeWidth="2" />
+        {metrics.length > 1 ? (
+          <path d={trainPath} fill="none" stroke="#22d3ee" strokeWidth="2" />
+        ) : (
+          <circle
+            cx={toX(metrics[0].step)}
+            cy={toY(metrics[0].train_loss)}
+            r="3.5"
+            fill="#22d3ee"
+          />
+        )}
         {valPoints.length > 1 && (
           <path d={valPath} fill="none" stroke="#fbbf24" strokeWidth="1.75" strokeDasharray="4 3" />
         )}
@@ -196,7 +205,11 @@ function LrAndGradChart({ metrics }: { metrics: TrainStepEvent[] }) {
             </g>
           );
         })}
-        <path d={lrPath} fill="none" stroke="#a78bfa" strokeWidth="2" />
+        {metrics.length > 1 ? (
+          <path d={lrPath} fill="none" stroke="#a78bfa" strokeWidth="2" />
+        ) : (
+          <circle cx={toX(metrics[0].step)} cy={toY(metrics[0].lr)} r="3.5" fill="#a78bfa" />
+        )}
       </svg>
     </div>
   );
@@ -296,8 +309,13 @@ export function TrainWorkbenchView({
   };
 
   const handleStop = async () => {
-    const next = await api.trainStop();
-    setStatus(next);
+    setError(null);
+    try {
+      const next = await api.trainStop();
+      setStatus(next);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const metrics = status?.metrics ?? [];
@@ -478,11 +496,21 @@ export function TrainWorkbenchView({
                 onChange={(e) => setVocabSize(Number(e.target.value))}
                 className="w-full rounded-md border border-slate-800 bg-slate-950 px-1.5 py-1.5 font-mono text-xs text-slate-100"
               >
-                {[512, 1024, 2048, 4096].map((v) => (
-                  <option key={v} value={v}>
-                    {v}
-                  </option>
-                ))}
+                {Array.from(
+                  new Set(
+                    smokeScale
+                      ? [512, 1024, 2048, 4096]
+                      : [512, 1024, 2048, 4096, 8192, 16384, 32768, spec.vocab_size].filter(
+                          (v) => v >= 260 && v <= 65536,
+                        ),
+                  ),
+                )
+                  .sort((a, b) => a - b)
+                  .map((v) => (
+                    <option key={v} value={v}>
+                      {v}
+                    </option>
+                  ))}
               </select>
             </label>
           </div>
@@ -499,7 +527,7 @@ export function TrainWorkbenchView({
 
           <label className="block">
             <span className="mb-1 block text-[11px] text-slate-400">
-              Extra Training Text (optional; appends to starter corpus)
+              Extra Training Text (optional; appends to selected corpus)
             </span>
             <textarea
               rows={3}
