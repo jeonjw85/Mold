@@ -1,7 +1,14 @@
 export type NormType = "rms_norm" | "layer_norm";
 export type PosEncodingType = "rope" | "learned_abs" | "alibi" | "none";
 export type ResidualScaling = "none" | "gpt2" | "mup";
-export type ActivationType = "swiglu" | "geglu" | "gelu" | "relu" | "silu";
+export type ActivationType =
+  | "swiglu"
+  | "geglu"
+  | "geglu_tanh"
+  | "gelu"
+  | "gelu_tanh"
+  | "relu"
+  | "silu";
 
 export interface NormConfig {
   type: NormType;

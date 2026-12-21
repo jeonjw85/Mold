@@ -68,6 +68,8 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
     def apply_act(name: str, x: Any) -> Any:
         if name in ("swiglu", "silu"):
             return nn.silu(x)
+        if name in ("geglu_tanh", "gelu_tanh"):
+            return nn.gelu_approx(x)
         if name in ("geglu", "gelu"):
             return nn.gelu(x)
         if name == "relu":
@@ -358,7 +360,7 @@ def build_mlx_model(spec: ArchitectureSpec) -> Any:
         def __init__(self, d_model: int, inter: int, activation: str, bias: bool) -> None:
             super().__init__()
             self.activation = activation
-            self.is_gated = activation in ("swiglu", "geglu")
+            self.is_gated = activation in ("swiglu", "geglu", "geglu_tanh")
             if self.is_gated:
                 self.gate_proj = nn.Linear(d_model, inter, bias=bias)
                 self.up_proj = nn.Linear(d_model, inter, bias=bias)

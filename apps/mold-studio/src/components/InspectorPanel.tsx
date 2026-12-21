@@ -957,7 +957,9 @@ export function InspectorPanel({
                       >
                         <option value="swiglu">SwiGLU</option>
                         <option value="geglu">GeGLU</option>
+                        <option value="geglu_tanh">GeGLU (tanh)</option>
                         <option value="gelu">GELU</option>
+                        <option value="gelu_tanh">GELU (tanh)</option>
                         <option value="silu">SiLU</option>
                         <option value="relu">ReLU</option>
                       </select>

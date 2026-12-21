@@ -63,6 +63,12 @@ def import_hf_config(hf_cfg: dict[str, Any], name: str | None = None) -> Archite
             raise ValueError(f"Incomplete GPT-2 config.json: missing required key {exc}") from exc
         inter = int(hf_cfg.get("n_inner") or 4 * d_model)
         eps = float(hf_cfg.get("layer_norm_epsilon", 1e-5))
+        gpt2_act_raw = str(hf_cfg.get("activation_function", "gelu_new")).lower()
+        gpt2_act = (
+            "gelu_tanh"
+            if ("tanh" in gpt2_act_raw or "new" in gpt2_act_raw)
+            else "gelu"
+        )
         return ArchitectureSpec(
             name=arch_name,
             description=f"Imported Hugging Face GPT-2 config ({n_layers}L, d={d_model})",
@@ -83,7 +89,7 @@ def import_hf_config(hf_cfg: dict[str, Any], name: str | None = None) -> Archite
                             norm_position="pre",
                             norm=NormConfig(type="layer_norm", eps=eps, bias=True),
                             mixer=AttentionMixer(n_heads=n_heads, n_kv_heads=n_heads, bias=True),
-                            ffn=DenseFfn(activation="gelu", intermediate_size=inter, bias=True),
+                            ffn=DenseFfn(activation=gpt2_act, intermediate_size=inter, bias=True),
                         )
                     ],
                 )
@@ -115,7 +121,14 @@ def import_hf_config(hf_cfg: dict[str, Any], name: str | None = None) -> Archite
         sliding_window = None
 
     act_raw = str(hf_cfg.get("hidden_act", "silu")).lower()
-    act = "geglu" if "gelu" in act_raw else "swiglu"
+    if "gelu" in act_raw:
+        act = (
+            "geglu_tanh"
+            if ("tanh" in act_raw or "new" in act_raw or model_type == "gemma")
+            else "geglu"
+        )
+    else:
+        act = "swiglu"
     embed_scale = math.sqrt(d_model) if model_type == "gemma" else None
 
     return ArchitectureSpec(

@@ -105,20 +105,23 @@ class SsmMixer(BaseModel):
 MixerSpec = Annotated[AttentionMixer | MlaMixer | SsmMixer, Field(discriminator="type")]
 
 
+ActivationName = Literal["swiglu", "geglu", "geglu_tanh", "gelu", "gelu_tanh", "relu", "silu"]
+
+
 class DenseFfn(BaseModel):
     type: Literal["dense"] = "dense"
-    activation: Literal["swiglu", "geglu", "gelu", "relu", "silu"] = "swiglu"
+    activation: ActivationName = "swiglu"
     intermediate_size: int = Field(gt=0)
     bias: bool = False
 
     @property
     def is_gated(self) -> bool:
-        return self.activation in ("swiglu", "geglu")
+        return self.activation in ("swiglu", "geglu", "geglu_tanh")
 
 
 class MoEFfn(BaseModel):
     type: Literal["moe"] = "moe"
-    activation: Literal["swiglu", "geglu", "gelu", "relu", "silu"] = "swiglu"
+    activation: ActivationName = "swiglu"
     intermediate_size: int = Field(gt=0)
     num_experts: int = Field(gt=0)
     top_k: int = Field(gt=0)
@@ -129,7 +132,7 @@ class MoEFfn(BaseModel):
 
     @property
     def is_gated(self) -> bool:
-        return self.activation in ("swiglu", "geglu")
+        return self.activation in ("swiglu", "geglu", "geglu_tanh")
 
     def resolved_shared_intermediate(self) -> int:
         return self.shared_intermediate_size or self.intermediate_size

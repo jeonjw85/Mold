@@ -196,6 +196,8 @@ def build_norm(cfg: dict[str, Any], dim: int) -> nn.Module:
 def _activation_fn(name: str, x: torch.Tensor) -> torch.Tensor:
     if name in ("swiglu", "silu"):
         return F.silu(x)
+    if name in ("geglu_tanh", "gelu_tanh"):
+        return F.gelu(x, approximate="tanh")
     if name in ("geglu", "gelu"):
         return F.gelu(x)
     if name == "relu":
@@ -516,7 +518,7 @@ class DenseMLP(nn.Module):
     ) -> None:
         super().__init__()
         self.activation = activation
-        self.is_gated = activation in ("swiglu", "geglu")
+        self.is_gated = activation in ("swiglu", "geglu", "geglu_tanh")
         if self.is_gated:
             self.gate_proj = nn.Linear(d_model, intermediate_size, bias=bias)
             self.up_proj = nn.Linear(d_model, intermediate_size, bias=bias)
