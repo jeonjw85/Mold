@@ -155,19 +155,26 @@ def _sequence_completion_logprob(
     completion_ids: list[int],
     max_seq_len: int,
     device: torch.device,
-) -> torch.Tensor:
-    """Sum of log-probabilities strictly over completion tokens (masked prompt)."""
+) -> torch.Tensor | None:
+    """Sum of log-probabilities strictly over completion tokens (None if truncated away)."""
+    if not completion_ids:
+        return None
     full = (prompt_ids + completion_ids)[:max_seq_len]
     if len(full) < 2:
-        return torch.tensor(0.0, device=device)
+        return None
+    start = max(0, len(prompt_ids) - 1)
+    # Prompt filled or exceeded max_seq_len so 0 completion tokens survived truncation
+    if start >= len(full) - 1:
+        return None
     x = torch.tensor([full[:-1]], dtype=torch.long, device=device)
     y = torch.tensor([full[1:]], dtype=torch.long, device=device)
     logits, _ = model(x)
     log_probs = F.log_softmax(logits.float(), dim=-1)
     token_lp = log_probs.gather(-1, y.unsqueeze(-1)).squeeze(-1)[0]
-    start = max(0, len(prompt_ids) - 1)
     comp_lp = token_lp[start:]
-    return comp_lp.sum() if comp_lp.numel() > 0 else token_lp.sum()
+    if comp_lp.numel() == 0:
+        return None
+    return comp_lp.sum()
 
 
 def run_sft(
@@ -199,14 +206,18 @@ def run_sft(
         ex = data[(step - 1) % len(data)]
         p_ids = tokenizer.encode(ex.prompt).ids
         r_ids = tokenizer.encode(ex.response).ids + ([eos_id] if eos_id is not None else [])
+        if not r_ids:
+            continue
         full = (p_ids + r_ids)[: spec.max_seq_len]
         if len(full) < 2:
+            continue
+        # Mask prompt tokens with -100; skip if prompt filled max_seq_len (0 response tokens left)
+        mask_until = max(0, len(p_ids) - 1)
+        if mask_until >= len(full) - 1:
             continue
 
         x = torch.tensor([full[:-1]], dtype=torch.long, device=device)
         y = torch.tensor([full[1:]], dtype=torch.long, device=device)
-        # Mask prompt tokens with -100 so loss applies strictly to assistant response
-        mask_until = max(0, min(len(p_ids) - 1, y.size(1) - 1))
         if mask_until > 0:
             y[:, :mask_until] = -100
 
@@ -274,7 +285,8 @@ def run_dpo(
         raise ValueError("No trainable parameters found. Check LoRA target_modules.")
     optimizer = torch.optim.AdamW(trainable, lr=lr, weight_decay=0.01)
 
-    model.train()
+    # Keep policy in eval() mode during DPO so dropout matches frozen ref_model deterministically
+    model.eval()
     metrics: list[PostTrainStepMetric] = []
     for step in range(1, max_steps + 1):
         ex = data[(step - 1) % len(data)]
@@ -285,6 +297,8 @@ def run_dpo(
         optimizer.zero_grad(set_to_none=True)
         pi_chosen = _sequence_completion_logprob(model, p_ids, c_ids, spec.max_seq_len, device)
         pi_rejected = _sequence_completion_logprob(model, p_ids, r_ids, spec.max_seq_len, device)
+        if pi_chosen is None or pi_rejected is None:
+            continue
         with torch.no_grad():
             ref_chosen = _sequence_completion_logprob(
                 ref_model, p_ids, c_ids, spec.max_seq_len, device
@@ -292,6 +306,8 @@ def run_dpo(
             ref_rejected = _sequence_completion_logprob(
                 ref_model, p_ids, r_ids, spec.max_seq_len, device
             )
+        if ref_chosen is None or ref_rejected is None:
+            continue
 
         chosen_reward = beta * (pi_chosen - ref_chosen)
         rejected_reward = beta * (pi_rejected - ref_rejected)
@@ -401,17 +417,22 @@ def run_grpo(
                     prompt_t, max_new_tokens=max_new_tokens, temperature=0.9, top_k=30
                 )
                 comp_ids = gen_full[0, len(p_ids) :].tolist()
+                old_lp = _sequence_completion_logprob(
+                    model, p_ids, comp_ids, spec.max_seq_len, device
+                )
+                ref_lp = _sequence_completion_logprob(
+                    ref_model, p_ids, comp_ids, spec.max_seq_len, device
+                )
+                if old_lp is None or ref_lp is None:
+                    continue
                 comp_text = tokenizer.decode(comp_ids, skip_special_tokens=True)
                 rollout_ids.append(comp_ids)
                 rewards.append(float(scorer(item, comp_text)))
-                old_lps.append(
-                    _sequence_completion_logprob(model, p_ids, comp_ids, spec.max_seq_len, device)
-                )
-                ref_lps.append(
-                    _sequence_completion_logprob(
-                        ref_model, p_ids, comp_ids, spec.max_seq_len, device
-                    )
-                )
+                old_lps.append(old_lp)
+                ref_lps.append(ref_lp)
+
+        if not rollout_ids:
+            continue
 
         # 2. Group-relative normalized advantages
         r_tensor = torch.tensor(rewards, dtype=torch.float32, device=device)
@@ -419,14 +440,17 @@ def run_grpo(
         std_r = r_tensor.std(unbiased=False)
         advantages = (r_tensor - mean_r) / (std_r + 1e-6)
 
-        # 3. Clipped policy gradient + KL penalty update
-        model.train()
+        # 3. Clipped policy gradient + KL penalty update (eval() keeps dropout matched with old/ref)
+        model.eval()
         optimizer.zero_grad(set_to_none=True)
         total_loss = torch.tensor(0.0, device=device)
         total_kl = 0.0
+        n_rollouts = len(rollout_ids)
 
         for i, comp_ids in enumerate(rollout_ids):
             new_lp = _sequence_completion_logprob(model, p_ids, comp_ids, spec.max_seq_len, device)
+            if new_lp is None:
+                continue
             log_ratio = (new_lp - old_lps[i]).clamp(-10.0, 10.0)
             ratio = torch.exp(log_ratio)
             adv = advantages[i]
@@ -435,8 +459,8 @@ def run_grpo(
             # Schulman unbiased KL estimator: exp(ref - pi) - (ref - pi) - 1
             ref_diff = (ref_lps[i] - new_lp).clamp(-10.0, 10.0)
             kl = torch.exp(ref_diff) - ref_diff - 1.0
-            total_loss = total_loss + (-torch.minimum(surr1, surr2) + kl_coef * kl) / group_size
-            total_kl += float(kl.item()) / group_size
+            total_loss = total_loss + (-torch.minimum(surr1, surr2) + kl_coef * kl) / n_rollouts
+            total_kl += float(kl.item()) / n_rollouts
 
         loss_val = float(total_loss.item())
         if not math.isfinite(loss_val):

@@ -99,32 +99,37 @@ def generate_with_logprobs(
             entropy_nats = 0.0
         entropy_bits = max(0.0, entropy_nats / math.log(2.0))
 
-        # Top-K candidates for debugger bar chart
-        cand_k = min(top_candidates_k, full_probs.size(-1))
-        cand_probs, cand_ids = torch.topk(full_probs, cand_k)
-        candidates = [
-            TokenCandidate(
-                token_id=int(tid),
-                text=tokenizer.decode([int(tid)], skip_special_tokens=False),
-                prob=round(float(p), 5),
-                logprob=round(float(full_log_probs[int(tid)]), 4),
-            )
-            for p, tid in zip(cand_probs.tolist(), cand_ids.tolist(), strict=True)
-        ]
-
-        # Sample next token (greedy when temperature <= 0.01)
+        # Active sampling distribution (respects top-k truncation so reported probs match sampling)
         if temperature <= 0.01:
+            active_log_probs = full_log_probs
+            active_probs = full_probs
             next_id = int(torch.argmax(last_logits).item())
         else:
             sample_logits = scaled.clone()
             if top_k > 0 and top_k < sample_logits.size(-1):
                 thresh = torch.topk(sample_logits, top_k).values[-1]
                 sample_logits[sample_logits < thresh] = float("-inf")
-            sample_probs = F.softmax(sample_logits, dim=-1)
-            next_id = int(torch.multinomial(sample_probs, num_samples=1).item())
+            active_log_probs = F.log_softmax(sample_logits, dim=-1)
+            active_probs = active_log_probs.exp()
+            next_id = int(torch.multinomial(active_probs, num_samples=1).item())
 
-        chosen_prob = float(full_probs[next_id].item())
-        chosen_logprob = float(full_log_probs[next_id].item())
+        # Top-K candidates for debugger bar chart (from active sampling distribution)
+        cand_k = min(top_candidates_k, active_probs.size(-1))
+        if temperature > 0.01 and top_k > 0:
+            cand_k = min(cand_k, top_k)
+        cand_probs, cand_ids = torch.topk(active_probs, cand_k)
+        candidates = [
+            TokenCandidate(
+                token_id=int(tid),
+                text=tokenizer.decode([int(tid)], skip_special_tokens=False),
+                prob=round(float(p), 5),
+                logprob=round(float(active_log_probs[int(tid)]), 4),
+            )
+            for p, tid in zip(cand_probs.tolist(), cand_ids.tolist(), strict=True)
+        ]
+
+        chosen_prob = float(active_probs[next_id].item())
+        chosen_logprob = float(active_log_probs[next_id].item())
         tok_text = tokenizer.decode([next_id], skip_special_tokens=False)
 
         stats.append(

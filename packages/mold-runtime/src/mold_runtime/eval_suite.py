@@ -148,7 +148,9 @@ def evaluate_checkpoint(
         nll = F.cross_entropy(logits.view(-1, logits.size(-1)), y.view(-1), reduction="sum")
         total_nll += float(nll.item())
         total_tokens += len(ids) - 1
-        total_bytes += len(doc.encode("utf-8"))
+        # Count UTF-8 bytes strictly for the exact predicted target tokens `ids[1:]`
+        scored_text = tokenizer.decode(ids[1:], skip_special_tokens=False)
+        total_bytes += max(1, len(scored_text.encode("utf-8")))
 
     ce_loss = total_nll / max(1, total_tokens)
     if not math.isfinite(ce_loss):
@@ -174,8 +176,18 @@ def evaluate_checkpoint(
         scores: list[float] = []
         for choice in item.choices:
             c_ids = tokenizer.encode(choice).ids
-            full = (p_ids + c_ids)[: spec.max_seq_len]
+            if not c_ids:
+                scores.append(-1e9)
+                continue
+            # Left-truncate long prompts so candidate choice tokens always fit inside max_seq_len
+            max_prompt_len = max(0, spec.max_seq_len - len(c_ids))
+            p_kept = p_ids[-max_prompt_len:] if max_prompt_len > 0 else []
+            full = (p_kept + c_ids)[: spec.max_seq_len]
             if len(full) < 2:
+                scores.append(-1e9)
+                continue
+            start = max(0, len(p_kept) - 1)
+            if start >= len(full) - 1:
                 scores.append(-1e9)
                 continue
             x = torch.tensor([full[:-1]], dtype=torch.long, device=device)
@@ -183,11 +195,9 @@ def evaluate_checkpoint(
             logits, _ = model(x)
             lp = F.log_softmax(logits.float(), dim=-1)
             tok_lp = lp.gather(-1, y.unsqueeze(-1)).squeeze(-1)[0]
-            start = max(0, len(p_ids) - 1)
             comp_lp = tok_lp[start:]
-            # Length-normalized mean log-likelihood
-            target_lp = comp_lp if comp_lp.numel() > 0 else tok_lp
-            score = float(target_lp.mean().item())
+            # Length-normalized mean log-likelihood strictly over completion tokens
+            score = float(comp_lp.mean().item())
             scores.append(round(score, 4))
 
         pred = max(range(len(scores)), key=lambda i: scores[i])

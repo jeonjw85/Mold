@@ -9,7 +9,7 @@ from pathlib import Path
 import torch
 import torch.nn as nn
 from pydantic import BaseModel, Field
-from safetensors.torch import save_file
+from safetensors.torch import load_file, save_file
 
 
 class LoraConfig(BaseModel):
@@ -154,3 +154,41 @@ def save_lora_adapter(model: nn.Module, config: LoraConfig, output_dir: str | Pa
         json.dumps(config.model_dump(mode="json"), indent=2) + "\n", encoding="utf-8"
     )
     return out
+
+
+def load_lora_adapter(
+    model: nn.Module,
+    adapter_dir: str | Path,
+    *,
+    merge: bool = False,
+) -> LoraSummary:
+    """Inject and restore a saved LoRA adapter (`adapter_config.json` + `adapter.safetensors`)."""
+    src = Path(adapter_dir)
+    cfg_path = src / "adapter_config.json"
+    weights_path = src / "adapter.safetensors"
+    if not cfg_path.is_file():
+        raise FileNotFoundError(f"LoRA adapter config not found: {cfg_path}")
+    if not weights_path.is_file():
+        raise FileNotFoundError(f"LoRA adapter weights not found: {weights_path}")
+
+    config = LoraConfig.model_validate(json.loads(cfg_path.read_text(encoding="utf-8")))
+    summary = inject_lora(model, config)
+
+    saved_tensors = load_file(str(weights_path), device="cpu")
+    param_map = dict(model.named_parameters())
+    expected_keys = {k for k in param_map if "lora_A" in k or "lora_B" in k}
+    missing = sorted(expected_keys - set(saved_tensors.keys()))
+    unexpected = sorted(set(saved_tensors.keys()) - expected_keys)
+    if missing or unexpected:
+        raise ValueError(
+            f"LoRA adapter mismatch with base model: missing={missing}, unexpected={unexpected}"
+        )
+
+    with torch.no_grad():
+        for name, tensor in saved_tensors.items():
+            param = param_map[name]
+            param.copy_(tensor.to(device=param.device, dtype=param.dtype))
+
+    if merge:
+        merge_lora(model)
+    return summary
