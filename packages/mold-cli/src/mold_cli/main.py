@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import functools
 import json
+import socket
+from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, TypeVar
 
 import typer
+from pydantic import ValidationError
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
@@ -36,6 +40,35 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 console = Console()
+_F = TypeVar("_F", bound=Callable[..., Any])
+
+
+def _cli_guard(fn: _F) -> _F:
+    """Convert expected runtime/validation/IO errors into concise CLI exit messages."""
+
+    @functools.wraps(fn)
+    def _wrapper(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return fn(*args, **kwargs)
+        except typer.Exit:
+            raise
+        except KeyboardInterrupt:
+            console.print("\n[yellow]Interrupted by user.[/yellow]")
+            raise typer.Exit(code=130) from None
+        except (
+            FileNotFoundError,
+            PermissionError,
+            OSError,
+            ValueError,
+            KeyError,
+            RuntimeError,
+            ValidationError,
+            json.JSONDecodeError,
+        ) as exc:
+            console.print(f"[bold red]Error:[/bold red] {exc}")
+            raise typer.Exit(code=1) from exc
+
+    return _wrapper  # type: ignore[return-value]
 
 
 def _fmt_num(n: float) -> str:
@@ -85,12 +118,16 @@ def _load_spec(target: str) -> ArchitectureSpec:
             raise typer.Exit(code=1)
         path = candidate
 
-    if path.suffix in (".yaml", ".yml"):
-        project = MoldProjectSpec.from_yaml_file(path)
-        arch_path = (path.parent / project.model.arch).resolve()
-        return ArchitectureSpec.from_json_file(arch_path)
+    try:
+        if path.suffix in (".yaml", ".yml"):
+            project = MoldProjectSpec.from_yaml_file(path)
+            arch_path = (path.parent / project.model.arch).resolve()
+            return ArchitectureSpec.from_json_file(arch_path)
 
-    return ArchitectureSpec.from_json_file(path)
+        return ArchitectureSpec.from_json_file(path)
+    except (OSError, ValueError, ValidationError, json.JSONDecodeError) as exc:
+        console.print(f"[red]Error:[/red] Failed to load architecture spec '{path}': {exc}")
+        raise typer.Exit(code=1) from exc
 
 
 @app.command()
@@ -120,6 +157,7 @@ def presets() -> None:
 
 
 @app.command()
+@_cli_guard
 def init(
     directory: Annotated[Path, typer.Argument(help="Target directory for the new Mold project")],
     preset: Annotated[
@@ -322,6 +360,7 @@ def _render_report(report: AnalysisReport) -> None:
 
 
 @app.command("analyze")
+@_cli_guard
 def analyze_cmd(
     target: Annotated[
         str, typer.Argument(help="Path to arch.json, mold.yaml, directory, or preset name")
@@ -370,6 +409,7 @@ def analyze_cmd(
 
 
 @app.command()
+@_cli_guard
 def codegen(
     target: Annotated[
         str, typer.Argument(help="Path to arch.json, mold.yaml, directory, or preset name")
@@ -401,6 +441,7 @@ def codegen(
 
 
 @app.command()
+@_cli_guard
 def schema(
     out: Annotated[
         Path | None, typer.Option("--out", "-o", help="Write JSON Schema to file")
@@ -417,6 +458,7 @@ def schema(
 
 
 @app.command()
+@_cli_guard
 def studio(
     target: Annotated[
         str | None,
@@ -453,6 +495,17 @@ def studio(
             else:
                 arch_file = path.resolve()
 
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind((host, port))
+        except OSError as exc:
+            console.print(
+                f"[bold red]Error:[/bold red] Cannot bind {host}:{port} ({exc}).\n"
+                f"  Try another port: [bold]mold studio --port {port + 1}[/bold]"
+            )
+            raise typer.Exit(code=1) from exc
+
     fastapi_app = create_app(arch_file=arch_file, preset=selected_preset)
     url = f"http://{host}:{port}"
     console.print(
@@ -474,6 +527,7 @@ app.add_typer(tokenizer_app, name="tokenizer")
 
 
 @tokenizer_app.command("train")
+@_cli_guard
 def tokenizer_train_cmd(
     out: Annotated[Path, typer.Option("--out", "-o", help="Output directory")] = Path(
         "./tokenizer"
@@ -501,6 +555,7 @@ def tokenizer_train_cmd(
 
 
 @tokenizer_app.command("inspect")
+@_cli_guard
 def tokenizer_inspect_cmd(
     tokenizer_path: Annotated[Path, typer.Argument(help="Path to tokenizer.json or directory")],
     text: Annotated[str, typer.Argument(help="Text to tokenize and inspect")],
@@ -522,6 +577,7 @@ def tokenizer_inspect_cmd(
 
 
 @app.command("build")
+@_cli_guard
 def build_cmd(
     target: Annotated[
         str, typer.Argument(help="Path to arch.json, mold.yaml, directory, or preset name")
@@ -600,6 +656,7 @@ def build_cmd(
 
 
 @app.command("generate")
+@_cli_guard
 def generate_cmd(
     checkpoint_dir: Annotated[Path, typer.Argument(help="Trained checkpoint directory")],
     prompt: Annotated[str, typer.Option("--prompt", "-p")] = "Transformers ",
@@ -644,6 +701,7 @@ def generate_cmd(
 
 
 @app.command("export")
+@_cli_guard
 def export_cmd(
     checkpoint_dir: Annotated[Path, typer.Argument(help="Trained checkpoint directory")],
     out: Annotated[Path, typer.Option("--out", "-o")] = Path("./exports"),
@@ -667,6 +725,7 @@ def export_cmd(
 
 
 @app.command("import-hf")
+@_cli_guard
 def import_hf_cmd(
     source: Annotated[str, typer.Argument(help="Local HF model directory or Hugging Face repo ID")],
     out: Annotated[Path, typer.Option("--out", "-o")] = Path("./imported_model"),
@@ -676,19 +735,25 @@ def import_hf_cmd(
     from mold_runtime import import_hf_checkpoint
 
     res = import_hf_checkpoint(source, out, name=name)
+    warn_block = (
+        "\n" + "\n".join(f"  [yellow]Warning:[/yellow] {w}" for w in res.warnings)
+        if res.warnings
+        else ""
+    )
     console.print(
         Panel.fit(
             f"[bold green]Imported Open-Weight Checkpoint[/bold green]\n"
             f"  Family:     {res.model_type}\n"
             f"  Name:       {res.architecture_name}\n"
             f"  Params:     {res.total_params:,} ({res.mapped_tensors} tensors mapped)\n"
-            f"  Checkpoint: {res.checkpoint_dir}",
+            f"  Checkpoint: {res.checkpoint_dir}{warn_block}",
             title="Mold Open-Weight Import",
         )
     )
 
 
 @app.command("posttrain")
+@_cli_guard
 def posttrain_cmd(
     checkpoint_dir: Annotated[Path, typer.Argument(help="Base Mold checkpoint directory")],
     method: Annotated[Literal["sft", "dpo", "grpo"], typer.Option("--method", "-m")] = "sft",
@@ -749,6 +814,7 @@ def posttrain_cmd(
 
 
 @app.command("curate")
+@_cli_guard
 def curate_cmd(
     inputs: Annotated[
         list[Path], typer.Argument(help="Input .txt, .md, .jsonl, .parquet, or .pdf files")
@@ -786,6 +852,7 @@ def curate_cmd(
 
 
 @app.command("eval")
+@_cli_guard
 def eval_cmd(
     checkpoint_dir: Annotated[Path, typer.Argument(help="Checkpoint directory to evaluate")],
     compare: Annotated[
@@ -831,6 +898,7 @@ def eval_cmd(
 
 
 @app.command("collect")
+@_cli_guard
 def collect_cmd(
     source: Annotated[
         Literal["hf_dataset", "wikipedia", "arxiv", "git_repo", "urls"],
