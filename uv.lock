@@ -640,6 +640,7 @@ source = { editable = "packages/mold-server" }
 dependencies = [
     { name = "fastapi" },
     { name = "mold-core" },
+    { name = "mold-runtime" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -647,6 +648,7 @@ dependencies = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "mold-core", editable = "packages/mold-core" },
+    { name = "mold-runtime", editable = "packages/mold-runtime" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
 

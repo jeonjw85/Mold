@@ -1,0 +1,357 @@
+"""FastAPI endpoints for Tokenizer Lab, Background Pretrain Workbench, Export, and Playground."""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+from pathlib import Path
+from typing import Any, Literal
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+
+from mold_core.ir import (
+    ArchitectureSpec,
+    AttentionMixer,
+    DenseFfn,
+    MlaMixer,
+    MoEFfn,
+    SsmMixer,
+)
+from mold_runtime import (
+    ExportArtifact,
+    GenerationResult,
+    PretrainRunConfig,
+    TokenizeInspection,
+    TokenizerManifest,
+    TrainStepEvent,
+    export_gguf,
+    export_safetensors_bundle,
+    generate_with_logprobs,
+    get_sample_corpus,
+    inspect_tokenization,
+    list_checkpoints,
+    load_tokenizer,
+    run_e2e_build,
+    train_bpe_tokenizer,
+)
+
+
+class TokenizerTrainRequest(BaseModel):
+    vocab_size: int = Field(default=1024, ge=260, le=65536)
+    corpus_text: str | None = None
+    use_sample_corpus: bool = True
+
+
+class TokenizerTrainResponse(BaseModel):
+    manifest: TokenizerManifest
+    samples: list[TokenizeInspection]
+
+
+class TokenizerInspectRequest(BaseModel):
+    text: str
+    tokenizer_path: str | None = None
+
+
+class TrainStartRequest(BaseModel):
+    spec: ArchitectureSpec
+    run_name: str = "studio-run"
+    max_steps: int = Field(default=40, ge=1, le=10000)
+    seq_len: int = Field(default=64, ge=8, le=4096)
+    micro_batch_size: int = Field(default=4, ge=1, le=64)
+    lr: float = Field(default=2e-3, gt=0)
+    lr_schedule: Literal["wsd", "cosine", "constant"] = "wsd"
+    device: Literal["auto", "cuda", "mps", "cpu"] = "auto"
+    precision: Literal["auto", "bf16", "fp16", "fp32"] = "auto"
+    vocab_size: int = Field(default=1024, ge=260, le=65536)
+    corpus_text: str | None = None
+    use_sample_corpus: bool = True
+    smoke_scale: bool = True
+    export_gguf: bool = True
+
+
+class TrainJobStatus(BaseModel):
+    state: Literal["idle", "running", "completed", "stopped", "error"] = "idle"
+    run_id: str | None = None
+    run_name: str | None = None
+    architecture_name: str | None = None
+    smoke_scaled: bool = False
+    device: str | None = None
+    precision: str | None = None
+    total_params: int | None = None
+    step: int = 0
+    max_steps: int = 0
+    metrics: list[TrainStepEvent] = Field(default_factory=list)
+    checkpoint_dir: str | None = None
+    exports: list[ExportArtifact] = Field(default_factory=list)
+    error: str | None = None
+
+
+class PlaygroundGenerateRequest(BaseModel):
+    checkpoint_dir: str
+    prompt: str = "Transformers "
+    max_new_tokens: int = Field(default=32, ge=1, le=256)
+    temperature: float = Field(default=0.8, ge=0.0, le=2.0)
+    top_k: int = Field(default=20, ge=0, le=200)
+
+
+class ExportRequest(BaseModel):
+    checkpoint_dir: str
+    format: Literal["safetensors", "gguf_f16", "gguf_f32"] = "gguf_f16"
+
+
+DEFAULT_INSPECT_SAMPLES = [
+    "Transformers process token sequences with causal self-attention.",
+    "생성형 LLM은 이전 토큰 문맥으로 다음 토큰의 확률 분포를 예측한다.",
+    "def rms_norm(x, weight, eps=1e-6):\n    return x * weight",
+]
+
+
+def _scale_spec_for_smoke(spec: ArchitectureSpec, vocab_size: int) -> ArchitectureSpec:
+    """Create a compact local-runnable twin preserving exact mixer/FFN/norm/pos types."""
+    tiny = spec.model_copy(deep=True)
+    tiny.d_model = 128
+    tiny.vocab_size = max(vocab_size, 512)
+    tiny.max_seq_len = min(spec.max_seq_len, 256)
+
+    for stage in tiny.stages:
+        stage.repeat = min(stage.repeat, 2)
+        for block in stage.blocks:
+            mixer = block.mixer
+            if isinstance(mixer, AttentionMixer):
+                mixer.n_heads = 4
+                mixer.n_kv_heads = 2 if mixer.n_kv_heads < mixer.n_heads else 4
+                mixer.head_dim = 32
+                if mixer.sliding_window is not None:
+                    mixer.sliding_window = min(mixer.sliding_window, 64)
+            elif isinstance(mixer, MlaMixer):
+                mixer.n_heads = 4
+                mixer.kv_lora_rank = 32
+                mixer.q_lora_rank = 48 if mixer.q_lora_rank is not None else None
+                mixer.qk_nope_head_dim = 24
+                mixer.qk_rope_head_dim = 8
+                mixer.v_head_dim = 32
+            elif isinstance(mixer, SsmMixer):
+                mixer.expand = 2
+                mixer.d_state = 8
+                mixer.d_conv = 4
+                mixer.dt_rank = 8
+
+            ffn = block.ffn
+            if isinstance(ffn, DenseFfn):
+                ffn.intermediate_size = 256
+            elif isinstance(ffn, MoEFfn):
+                ffn.intermediate_size = 128
+                ffn.num_experts = min(ffn.num_experts, 4)
+                ffn.top_k = min(ffn.top_k, ffn.num_experts)
+                ffn.num_shared_experts = min(ffn.num_shared_experts, 1)
+                ffn.shared_intermediate_size = 128
+    return tiny
+
+
+def _parse_corpus_docs(corpus_text: str | None, use_sample: bool) -> list[str]:
+    docs: list[str] = []
+    if corpus_text and corpus_text.strip():
+        chunks = [c.strip() for c in corpus_text.split("\n\n") if c.strip()]
+        # Repeat short user snippets so BPE & train/val sharding always have enough tokens
+        repeat = max(1, 20 // max(1, len(chunks)))
+        docs.extend(chunks * repeat)
+    if use_sample or not docs:
+        docs.extend(get_sample_corpus(repeat=30))
+    return docs
+
+
+class RuntimeManager:
+    """Thread-safe coordinator for Studio Tokenizer Lab and Background Pretraining."""
+
+    def __init__(self, runs_dir: Path) -> None:
+        self.runs_dir = runs_dir.resolve()
+        self.runs_dir.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+        self._stop_event: threading.Event | None = None
+        self._worker: threading.Thread | None = None
+        self._status = TrainJobStatus()
+
+    @property
+    def default_tokenizer_dir(self) -> Path:
+        return self.runs_dir / "tokenizer"
+
+    def get_tokenizer_manifest(self) -> TokenizerManifest | None:
+        mpath = self.default_tokenizer_dir / "manifest.json"
+        if not mpath.is_file():
+            return None
+        return TokenizerManifest.model_validate(json.loads(mpath.read_text(encoding="utf-8")))
+
+    def get_status(self) -> TrainJobStatus:
+        with self._lock:
+            return self._status.model_copy(deep=True)
+
+    def start_training(self, req: TrainStartRequest) -> TrainJobStatus:
+        with self._lock:
+            if self._status.state == "running":
+                raise HTTPException(
+                    status_code=409,
+                    detail="A training job is already running. Stop it before starting a new run.",
+                )
+
+            run_id = f"{req.run_name}_{int(time.time())}"
+            stop_ev = threading.Event()
+            self._stop_event = stop_ev
+
+            effective_spec = (
+                _scale_spec_for_smoke(req.spec, req.vocab_size)
+                if req.smoke_scale
+                else req.spec.model_copy(deep=True)
+            )
+            if not req.smoke_scale and req.vocab_size > effective_spec.vocab_size:
+                effective_spec.vocab_size = req.vocab_size
+
+            self._status = TrainJobStatus(
+                state="running",
+                run_id=run_id,
+                run_name=req.run_name,
+                architecture_name=effective_spec.name,
+                smoke_scaled=req.smoke_scale,
+                step=0,
+                max_steps=req.max_steps,
+                metrics=[],
+            )
+
+        def _worker_fn() -> None:
+            work_dir = self.runs_dir / run_id
+            corpus_docs = _parse_corpus_docs(req.corpus_text, req.use_sample_corpus)
+            corpus_file = work_dir / "corpus.txt"
+            work_dir.mkdir(parents=True, exist_ok=True)
+            corpus_file.write_text("\n\n".join(corpus_docs), encoding="utf-8")
+
+            def _on_step(ev: TrainStepEvent) -> None:
+                with self._lock:
+                    self._status.step = ev.step
+                    self._status.metrics.append(ev)
+
+            try:
+                cfg = PretrainRunConfig(
+                    run_name=req.run_name,
+                    max_steps=req.max_steps,
+                    seq_len=req.seq_len,
+                    micro_batch_size=req.micro_batch_size,
+                    lr=req.lr,
+                    lr_schedule=req.lr_schedule,
+                    device=req.device,
+                    precision=req.precision,
+                    warmup_steps=max(1, min(10, req.max_steps // 5)),
+                    eval_interval=max(1, req.max_steps // 5),
+                    eval_batches=2,
+                    checkpoint_interval=max(1, req.max_steps // 2),
+                    sample_tokens=20,
+                )
+                res = run_e2e_build(
+                    spec=effective_spec,
+                    work_dir=work_dir,
+                    corpus_paths=[corpus_file],
+                    vocab_size=req.vocab_size,
+                    train_config=cfg,
+                    export_gguf_dtype="f16" if req.export_gguf else None,
+                    on_step=_on_step,
+                    stop_event=stop_ev,
+                )
+                with self._lock:
+                    self._status.state = "stopped" if res.training.stopped_early else "completed"
+                    self._status.device = res.training.device
+                    self._status.precision = res.training.precision
+                    self._status.total_params = res.training.total_params
+                    self._status.step = res.training.steps_completed
+                    self._status.checkpoint_dir = res.training.checkpoint_dir
+                    self._status.exports = res.exports
+            except Exception as exc:  # noqa: BLE001
+                with self._lock:
+                    self._status.state = "error"
+                    self._status.error = f"{type(exc).__name__}: {exc}"
+
+        worker = threading.Thread(target=_worker_fn, name=f"mold-train-{run_id}", daemon=True)
+        self._worker = worker
+        worker.start()
+        return self.get_status()
+
+    def stop_training(self) -> TrainJobStatus:
+        with self._lock:
+            if self._stop_event is not None:
+                self._stop_event.set()
+            return self._status.model_copy(deep=True)
+
+
+def register_runtime_routes(app: FastAPI, runs_dir: Path) -> RuntimeManager:
+    manager = RuntimeManager(runs_dir)
+
+    @app.get("/api/tokenizer/status")
+    def api_tokenizer_status() -> dict[str, Any]:
+        manifest = manager.get_tokenizer_manifest()
+        return {"trained": manifest is not None, "manifest": manifest}
+
+    @app.post("/api/tokenizer/train", response_model=TokenizerTrainResponse)
+    def api_tokenizer_train(req: TokenizerTrainRequest) -> TokenizerTrainResponse:
+        docs = _parse_corpus_docs(req.corpus_text, req.use_sample_corpus)
+        tok, manifest = train_bpe_tokenizer(
+            docs, manager.default_tokenizer_dir, vocab_size=req.vocab_size
+        )
+        samples = [inspect_tokenization(tok, s) for s in DEFAULT_INSPECT_SAMPLES]
+        return TokenizerTrainResponse(manifest=manifest, samples=samples)
+
+    @app.post("/api/tokenizer/inspect", response_model=TokenizeInspection)
+    def api_tokenizer_inspect(req: TokenizerInspectRequest) -> TokenizeInspection:
+        if req.tokenizer_path:
+            tok = load_tokenizer(req.tokenizer_path)
+        else:
+            if not (manager.default_tokenizer_dir / "tokenizer.json").is_file():
+                # Auto-train a compact starter tokenizer on first inspection
+                tok, _ = train_bpe_tokenizer(
+                    get_sample_corpus(repeat=25),
+                    manager.default_tokenizer_dir,
+                    vocab_size=1024,
+                )
+            else:
+                tok = load_tokenizer(manager.default_tokenizer_dir)
+        return inspect_tokenization(tok, req.text)
+
+    @app.post("/api/train/start", response_model=TrainJobStatus)
+    def api_train_start(req: TrainStartRequest) -> TrainJobStatus:
+        return manager.start_training(req)
+
+    @app.get("/api/train/status", response_model=TrainJobStatus)
+    def api_train_status() -> TrainJobStatus:
+        return manager.get_status()
+
+    @app.post("/api/train/stop", response_model=TrainJobStatus)
+    def api_train_stop() -> TrainJobStatus:
+        return manager.stop_training()
+
+    @app.get("/api/checkpoints")
+    def api_checkpoints() -> list[dict[str, Any]]:
+        return list_checkpoints(manager.runs_dir)
+
+    @app.post("/api/playground/generate", response_model=GenerationResult)
+    def api_playground_generate(req: PlaygroundGenerateRequest) -> GenerationResult:
+        ckpt = Path(req.checkpoint_dir)
+        if not (ckpt / "model.safetensors").is_file():
+            raise HTTPException(status_code=404, detail=f"Checkpoint not found: {ckpt}")
+        return generate_with_logprobs(
+            checkpoint_dir=ckpt,
+            prompt=req.prompt,
+            max_new_tokens=req.max_new_tokens,
+            temperature=req.temperature,
+            top_k=req.top_k,
+        )
+
+    @app.post("/api/export", response_model=ExportArtifact)
+    def api_export(req: ExportRequest) -> ExportArtifact:
+        ckpt = Path(req.checkpoint_dir)
+        if not (ckpt / "model.safetensors").is_file():
+            raise HTTPException(status_code=404, detail=f"Checkpoint not found: {ckpt}")
+        out_root = ckpt.parent / "exports"
+        if req.format == "safetensors":
+            return export_safetensors_bundle(ckpt, out_root / "safetensors")
+        dtype: Literal["f16", "f32"] = "f16" if req.format == "gguf_f16" else "f32"
+        return export_gguf(ckpt, out_root / f"model-{dtype}.gguf", dtype=dtype)
+
+    return manager

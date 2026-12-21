@@ -25,6 +25,7 @@ from mold_core.analyzer import (
 from mold_core.codegen import generate_pytorch_project
 from mold_core.ir import ArchitectureSpec
 from mold_core.presets import get_preset, list_presets
+from mold_server.runtime_routes import register_runtime_routes
 
 
 def _torch_available() -> bool:
@@ -93,6 +94,7 @@ def create_app(
     arch_file: Path | None = None,
     preset: str = "deepseek-mla-300m",
     static_dir: Path | None = None,
+    runs_dir: Path | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="Mold Studio API",
@@ -114,6 +116,16 @@ def create_app(
     )
 
     resolved_arch_file = arch_file.resolve() if arch_file is not None else None
+    effective_runs_dir = (
+        runs_dir.resolve()
+        if runs_dir is not None
+        else (
+            resolved_arch_file.parent / ".mold_runs"
+            if resolved_arch_file is not None
+            else Path.cwd() / ".mold_studio_runs"
+        )
+    )
+    register_runtime_routes(app, effective_runs_dir)
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:
