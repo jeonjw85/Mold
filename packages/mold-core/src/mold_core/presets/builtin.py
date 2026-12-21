@@ -18,7 +18,7 @@ from mold_core.ir.architecture import (
 
 
 def _gpt2_124m() -> ArchitectureSpec:
-    """Classic GPT-2 Small (124,439,808 params) — faithful baseline with unpadded 50,257 vocab."""
+    """Classic GPT-2 Small (124,439,808 params): faithful baseline with unpadded 50,257 vocab."""
     return ArchitectureSpec(
         name="gpt2-124m",
         description="Classic GPT-2 Small baseline (MHA, LayerNorm, GELU, Learned Abs PosEnc)",
@@ -49,7 +49,7 @@ def _gpt2_124m() -> ArchitectureSpec:
 
 
 def _llama_150m() -> ArchitectureSpec:
-    """Modern Llama-3 / Qwen3 style dense 150M model — ideal Apple Silicon from-scratch starter."""
+    """Modern Llama-3 / Qwen3 style dense 150M model: ideal Apple Silicon from-scratch starter."""
     return ArchitectureSpec(
         name="llama-150m",
         description="Modern dense LLM (GQA, RoPE, RMSNorm, QK-Norm, SwiGLU) for local pretraining",
@@ -213,7 +213,9 @@ def _blank() -> ArchitectureSpec:
     """Minimal 1-layer starter skeleton for building an architecture from scratch."""
     return ArchitectureSpec(
         name="blank",
-        description="Blank starter skeleton (1L decoder) — configure dimensions and blocks from scratch",
+        description=(
+            "Blank starter skeleton (1L decoder): configure dimensions and blocks from scratch"
+        ),
         vocab_size=32768,
         max_seq_len=1024,
         d_model=256,

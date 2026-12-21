@@ -21,7 +21,8 @@ def test_health_presets_and_hardware() -> None:
     presets = client.get("/api/presets").json()
     assert len(presets) == 6
     names = {p["name"] for p in presets}
-    assert {"blank", "gpt2-124m", "llama-150m", "deepseek-mla-300m", "moe-300m", "hybrid-150m"} == names
+    expected = {"blank", "gpt2-124m", "llama-150m", "deepseek-mla-300m", "moe-300m", "hybrid-150m"}
+    assert expected == names
 
     hw = client.get("/api/hardware").json()
     assert any(h["id"] == "apple-m5-24gb" for h in hw)
