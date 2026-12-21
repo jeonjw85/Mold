@@ -1,4 +1,6 @@
+use std::env;
 use std::net::TcpStream;
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -17,36 +19,42 @@ fn port_is_open(addr: &str) -> bool {
     .is_ok()
 }
 
+fn candidate_binaries(name: &str) -> Vec<PathBuf> {
+    let mut out = vec![PathBuf::from(name)];
+    if let Ok(home) = env::var("HOME") {
+        out.push(PathBuf::from(&home).join(".local/bin").join(name));
+        out.push(PathBuf::from(&home).join(".cargo/bin").join(name));
+    }
+    out.push(PathBuf::from("/opt/homebrew/bin").join(name));
+    out.push(PathBuf::from("/usr/local/bin").join(name));
+    out
+}
+
+fn try_spawn(bin: &PathBuf, args: &[&str]) -> Option<Child> {
+    Command::new(bin)
+        .args(args)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()
+}
+
 fn spawn_mold_backend() -> Option<Child> {
     if port_is_open("127.0.0.1:8420") {
         return None;
     }
 
-    // Prefer `mold` directly on PATH; fall back to `uv run mold` inside workspace dev checkouts.
-    let direct = Command::new("mold")
-        .args(["studio", "--no-open", "--host", "127.0.0.1", "--port", "8420"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
+    let mold_args = ["studio", "--no-open", "--host", "127.0.0.1", "--port", "8420"];
+    let uv_args = ["run", "mold", "studio", "--no-open", "--host", "127.0.0.1", "--port", "8420"];
 
-    let child = match direct {
-        Ok(proc) => Some(proc),
-        Err(_) => Command::new("uv")
-            .args([
-                "run",
-                "mold",
-                "studio",
-                "--no-open",
-                "--host",
-                "127.0.0.1",
-                "--port",
-                "8420",
-            ])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok(),
-    };
+    let child = candidate_binaries("mold")
+        .iter()
+        .find_map(|bin| try_spawn(bin, &mold_args))
+        .or_else(|| {
+            candidate_binaries("uv")
+                .iter()
+                .find_map(|bin| try_spawn(bin, &uv_args))
+        });
 
     if child.is_some() {
         for _ in 0..25 {
