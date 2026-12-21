@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Literal
 
@@ -174,7 +176,10 @@ DEFAULT_INSPECT_SAMPLES = [
 def _scale_spec_for_smoke(spec: ArchitectureSpec, vocab_size: int) -> ArchitectureSpec:
     """Create a compact local-runnable twin preserving exact mixer/FFN/norm/pos types."""
     tiny = spec.model_copy(deep=True)
+    orig_d_model = max(1, spec.d_model)
     tiny.d_model = 128
+    if tiny.embed_scale is not None:
+        tiny.embed_scale = spec.embed_scale * math.sqrt(tiny.d_model / orig_d_model)
     tiny.vocab_size = max(vocab_size, 512)
     tiny.max_seq_len = min(spec.max_seq_len, 256)
 
@@ -216,6 +221,10 @@ def _scale_spec_for_smoke(spec: ArchitectureSpec, vocab_size: int) -> Architectu
 def _safe_slug(name: str, fallback: str = "studio-run") -> str:
     cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("._-")
     return cleaned or fallback
+
+
+def _unique_tag() -> str:
+    return f"{int(time.time())}_{uuid.uuid4().hex[:6]}"
 
 
 def _require_checkpoint(path_str: str, *, require_tokenizer: bool = True) -> Path:
@@ -285,7 +294,7 @@ class RuntimeManager:
                 )
 
             safe_name = _safe_slug(req.run_name)
-            run_id = f"{safe_name}_{int(time.time())}"
+            run_id = f"{safe_name}_{_unique_tag()}"
             stop_ev = threading.Event()
             self._stop_event = stop_ev
 
@@ -320,12 +329,16 @@ class RuntimeManager:
                     raise ValueError(f"Invalid run directory path for '{run_id}'.")
                 work_dir.mkdir(parents=True, exist_ok=True)
 
-                corpus_paths: list[Path]
+                corpus_paths: list[Path] = []
                 if req.dataset_path and req.dataset_path.strip():
                     ds_path = Path(req.dataset_path.strip())
                     if not ds_path.is_file():
                         raise FileNotFoundError(f"Selected dataset not found: {ds_path}")
-                    corpus_paths = [ds_path]
+                    corpus_paths.append(ds_path)
+                    if req.corpus_text and req.corpus_text.strip():
+                        extra_file = work_dir / "extra_corpus.txt"
+                        extra_file.write_text(req.corpus_text.strip(), encoding="utf-8")
+                        corpus_paths.append(extra_file)
                 else:
                     corpus_docs = _parse_corpus_docs(req.corpus_text, req.use_sample_corpus)
                     corpus_file = work_dir / "corpus.txt"
@@ -462,7 +475,7 @@ def register_runtime_routes(app: FastAPI, runs_dir: Path) -> RuntimeManager:
 
     @app.post("/api/import-hf", response_model=PretrainedImportResult)
     def api_import_hf(req: ImportHfRequest) -> PretrainedImportResult:
-        out_dir = manager.runs_dir / f"imported_{int(time.time())}"
+        out_dir = manager.runs_dir / f"imported_{_unique_tag()}"
         try:
             return import_hf_checkpoint(req.source, out_dir, name=req.name)
         except Exception as exc:  # noqa: BLE001
@@ -471,7 +484,7 @@ def register_runtime_routes(app: FastAPI, runs_dir: Path) -> RuntimeManager:
     @app.post("/api/posttrain/run", response_model=PostTrainResult)
     def api_posttrain_run(req: PostTrainRequest) -> PostTrainResult:
         ckpt = _require_checkpoint(req.checkpoint_dir, require_tokenizer=True)
-        out_dir = manager.runs_dir / f"posttrain_{req.method}_{int(time.time())}"
+        out_dir = manager.runs_dir / f"posttrain_{req.method}_{_unique_tag()}"
         lora_cfg = (
             LoraConfig(rank=req.lora_rank, alpha=req.lora_alpha) if req.lora_rank > 0 else None
         )
