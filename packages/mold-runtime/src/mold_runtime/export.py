@@ -158,7 +158,7 @@ def _is_llama_gguf_compatible(spec: ArchitectureSpec) -> bool:
             return False
         if not isinstance(blk.mixer, AttentionMixer) or not isinstance(blk.ffn, DenseFfn):
             return False
-        if blk.mixer.bias or blk.mixer.sliding_window is not None:
+        if blk.mixer.bias or blk.mixer.qk_norm or blk.mixer.sliding_window is not None:
             return False
         if blk.ffn.bias or blk.ffn.activation != "swiglu":
             return False

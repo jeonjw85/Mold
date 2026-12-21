@@ -7,12 +7,13 @@ from __future__ import annotations
 import math
 import time
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import torch
 import torch.nn.functional as F
 from pydantic import BaseModel, Field
 from safetensors.torch import load_model
+from tokenizers import pre_tokenizers
 
 from mold_core.ir import ArchitectureSpec
 from mold_runtime.data import SAMPLE_CORPUS_DOCS
@@ -22,6 +23,29 @@ from mold_runtime.train import (
     release_device_memory,
     resolve_device,
 )
+
+_BYTE_LEVEL_ALPHABET = frozenset(pre_tokenizers.ByteLevel.alphabet())
+
+
+def _exact_scored_token_bytes(
+    tokenizer: Any, token_ids: list[int], raw_tokens: list[str]
+) -> int:
+    """Compute exact UTF-8 byte count of scored tokens without U+FFFD multibyte inflation."""
+    special_ids = set(tokenizer.get_added_tokens_decoder().keys())
+    byte_count = 0
+    is_byte_level = True
+    for tid, raw in zip(token_ids, raw_tokens, strict=True):
+        if tid in special_ids:
+            byte_count += len(raw.encode("utf-8"))
+        elif raw and all(ch in _BYTE_LEVEL_ALPHABET for ch in raw):
+            # Byte-Level BPE maps every raw UTF-8 byte 1-to-1 to a symbol in the 256-char alphabet
+            byte_count += len(raw)
+        else:
+            is_byte_level = False
+            break
+    if is_byte_level:
+        return max(1, byte_count)
+    return max(1, len(tokenizer.decode(token_ids, skip_special_tokens=False).encode("utf-8")))
 
 
 class McqItem(BaseModel):
@@ -144,7 +168,9 @@ def evaluate_checkpoint(
         total_bytes = 0
 
         for doc in texts:
-            ids = tokenizer.encode(doc).ids[: spec.max_seq_len]
+            enc = tokenizer.encode(doc)
+            ids = enc.ids[: spec.max_seq_len]
+            raw_toks = enc.tokens[: spec.max_seq_len]
             if len(ids) < 2:
                 continue
             x = torch.tensor([ids[:-1]], dtype=torch.long, device=device)
@@ -153,9 +179,7 @@ def evaluate_checkpoint(
             nll = F.cross_entropy(logits.view(-1, logits.size(-1)), y.view(-1), reduction="sum")
             total_nll += float(nll.item())
             total_tokens += len(ids) - 1
-            # Count UTF-8 bytes strictly for the exact predicted target tokens `ids[1:]`
-            scored_text = tokenizer.decode(ids[1:], skip_special_tokens=False)
-            total_bytes += max(1, len(scored_text.encode("utf-8")))
+            total_bytes += _exact_scored_token_bytes(tokenizer, ids[1:], raw_toks[1:])
 
         ce_loss = total_nll / max(1, total_tokens)
         if not math.isfinite(ce_loss):

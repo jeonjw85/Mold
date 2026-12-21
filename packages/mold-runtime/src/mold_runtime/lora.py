@@ -72,8 +72,12 @@ class LoRALinear(nn.Module):
         return base_out + self.scaling * delta
 
     @torch.no_grad()
-    def merged_linear(self) -> nn.Linear:
-        """Fold `(alpha / r) * B @ A` into a plain `nn.Linear` with zero inference overhead."""
+    def merged_linear(self, *, requires_grad: bool | None = None) -> nn.Linear:
+        """Fold `(alpha / r) * B @ A` into a plain `nn.Linear` with zero inference overhead.
+
+        By default preserves `self.base.weight.requires_grad` so merging does not silently
+        flip frozen base layers back to trainable.
+        """
         merged = nn.Linear(
             self.base.in_features,
             self.base.out_features,
@@ -85,6 +89,10 @@ class LoRALinear(nn.Module):
         merged.weight.copy_(self.base.weight + delta_w)
         if self.base.bias is not None and merged.bias is not None:
             merged.bias.copy_(self.base.bias)
+        target_grad = self.base.weight.requires_grad if requires_grad is None else requires_grad
+        merged.weight.requires_grad_(target_grad)
+        if merged.bias is not None:
+            merged.bias.requires_grad_(target_grad)
         return merged
 
 
@@ -123,15 +131,20 @@ def inject_lora(model: nn.Module, config: LoraConfig) -> LoraSummary:
     )
 
 
-def merge_lora(model: nn.Module) -> int:
-    """Fold every `LoRALinear` back into plain `nn.Linear`; returns number merged."""
+def merge_lora(model: nn.Module, *, freeze: bool | None = None) -> int:
+    """Fold every `LoRALinear` back into plain `nn.Linear`; returns number merged.
+
+    `freeze=None` preserves each base layer's original `requires_grad`; `freeze=True`
+    forces merged layers frozen; `freeze=False` marks merged layers trainable.
+    """
     merged_count = 0
+    req_grad = None if freeze is None else (not freeze)
 
     def _fold(parent: nn.Module) -> None:
         nonlocal merged_count
         for name, child in list(parent.named_children()):
             if isinstance(child, LoRALinear):
-                setattr(parent, name, child.merged_linear())
+                setattr(parent, name, child.merged_linear(requires_grad=req_grad))
                 merged_count += 1
             else:
                 _fold(child)
@@ -161,6 +174,7 @@ def load_lora_adapter(
     adapter_dir: str | Path,
     *,
     merge: bool = False,
+    freeze: bool | None = None,
 ) -> LoraSummary:
     """Inject and restore a saved LoRA adapter (`adapter_config.json` + `adapter.safetensors`)."""
     src = Path(adapter_dir)
@@ -190,5 +204,5 @@ def load_lora_adapter(
             param.copy_(tensor.to(device=param.device, dtype=param.dtype))
 
     if merge:
-        merge_lora(model)
+        merge_lora(model, freeze=freeze)
     return summary

@@ -127,6 +127,9 @@ def resolve_precision(
     if requested == "fp16" and device.type != "cuda":
         # FP16 autocast + GradScaler is CUDA-only; report actual fp32 cleanly instead of lying
         return "fp32"
+    if requested == "bf16" and device.type == "cuda" and not torch.cuda.is_bf16_supported():
+        # Pre-Ampere CUDA GPUs (T4/V100/RTX 20xx) lack native BF16; fall back cleanly to FP16
+        return "fp16"
     if requested == "bf16" and device.type == "mps":
         try:
             with torch.autocast(device_type="mps", dtype=torch.bfloat16):

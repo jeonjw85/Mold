@@ -181,9 +181,16 @@ def _resolve_glob_texts(
     )
 
 
-def _load_jsonl_models(path: Path, model_cls: type[BaseModel]) -> list:
+def _load_jsonl_models(
+    path: Path, model_cls: type[BaseModel], *, use_sample_corpus: bool = False, stage_name: str = ""
+) -> list | None:
     if not path.is_file():
-        return []
+        if use_sample_corpus:
+            return None
+        raise FileNotFoundError(
+            f"Post-training dataset not found for stage '{stage_name}': {path}. "
+            "Create the JSONL dataset or pass `use_sample_corpus=True` (--use-sample-corpus)."
+        )
     out = []
     with path.open("r", encoding="utf-8") as fh:
         for line in fh:
@@ -191,6 +198,8 @@ def _load_jsonl_models(path: Path, model_cls: type[BaseModel]) -> list:
             if not line:
                 continue
             out.append(model_cls.model_validate(json.loads(line)))
+    if not out:
+        raise ValueError(f"Post-training dataset is empty for stage '{stage_name}': {path}")
     return out
 
 
@@ -320,7 +329,9 @@ def run_project_pipeline(
             stage_out = out_root / f"stage_{idx}_{stage.stage}"
             steps = max_steps_override if max_steps_override is not None else stage.max_steps
             if isinstance(stage, SftStageConfig):
-                ex_sft = _load_jsonl_models(ds_path, SftExample) or None
+                ex_sft = _load_jsonl_models(
+                    ds_path, SftExample, use_sample_corpus=use_sample_corpus, stage_name="sft"
+                )
                 pt = run_sft(
                     active_checkpoint,
                     stage_out,
@@ -331,7 +342,9 @@ def run_project_pipeline(
                     device_pref=device,
                 )
             elif isinstance(stage, DpoStageConfig):
-                ex_dpo = _load_jsonl_models(ds_path, DpoExample) or None
+                ex_dpo = _load_jsonl_models(
+                    ds_path, DpoExample, use_sample_corpus=use_sample_corpus, stage_name="dpo"
+                )
                 pt = run_dpo(
                     active_checkpoint,
                     stage_out,
@@ -343,7 +356,9 @@ def run_project_pipeline(
                     device_pref=device,
                 )
             else:
-                ex_grpo = _load_jsonl_models(ds_path, GrpoPrompt) or None
+                ex_grpo = _load_jsonl_models(
+                    ds_path, GrpoPrompt, use_sample_corpus=use_sample_corpus, stage_name="grpo"
+                )
                 pt = run_grpo(
                     active_checkpoint,
                     stage_out,
