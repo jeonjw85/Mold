@@ -380,3 +380,112 @@ export interface GenerationResult {
   device: string;
   tokens_per_sec: number;
 }
+
+// --- Milestone 4 Curator, Post-Training & Eval Types ---
+
+export interface CuratorConfig {
+  min_chars: number;
+  max_chars: number;
+  min_alpha_ratio: number;
+  max_dup_line_ratio: number;
+  mask_pii: boolean;
+  exact_dedup: boolean;
+  near_dedup: boolean;
+  minhash_threshold: number;
+}
+
+export interface CuratorReport {
+  input_docs: number;
+  kept_docs: number;
+  dropped_length: number;
+  dropped_quality: number;
+  dropped_exact_dup: number;
+  dropped_near_dup: number;
+  pii_redactions: number;
+  output_path: string | null;
+  output_format: "jsonl" | "parquet" | "memory";
+}
+
+export interface CurateResponse {
+  report: CuratorReport;
+  documents: string[];
+}
+
+export interface LoraSummary {
+  total_params: number;
+  trainable_params: number;
+  trainable_pct: number;
+  adapted_modules: number;
+  rank: number;
+  alpha: number;
+}
+
+export interface PostTrainStepMetric {
+  step: number;
+  loss: number;
+  aux_metric: number;
+  kl_div: number | null;
+}
+
+export interface PostTrainResult {
+  method: "sft" | "dpo" | "grpo";
+  checkpoint_dir: string;
+  adapter_dir: string | null;
+  device: string;
+  steps_completed: number;
+  initial_loss: number;
+  final_loss: number;
+  final_aux_metric: number;
+  lora: LoraSummary | null;
+  elapsed_sec: number;
+  metrics: PostTrainStepMetric[];
+}
+
+export interface PretrainedImportResult {
+  model_type: string;
+  architecture_name: string;
+  checkpoint_dir: string;
+  total_params: number;
+  mapped_tensors: number;
+  skipped_tensors: string[];
+}
+
+export interface McqItemResult {
+  id: string;
+  predicted_idx: number;
+  answer_idx: number;
+  correct: boolean;
+  choice_scores: number[];
+}
+
+export interface EvalReport {
+  checkpoint_dir: string;
+  architecture_name: string;
+  device: string;
+  eval_tokens: number;
+  eval_bytes: number;
+  cross_entropy_loss: number;
+  perplexity: number;
+  bits_per_byte: number;
+  mcq_accuracy: number;
+  mcq_correct: number;
+  mcq_total: number;
+  mcq_results: McqItemResult[];
+  elapsed_sec: number;
+}
+
+export interface RegressionComparison {
+  base_checkpoint: string;
+  candidate_checkpoint: string;
+  base_perplexity: number;
+  candidate_perplexity: number;
+  perplexity_delta: number;
+  base_bpb: number;
+  candidate_bpb: number;
+  bpb_delta: number;
+  base_mcq_accuracy: number;
+  candidate_mcq_accuracy: number;
+  mcq_accuracy_delta: number;
+  improved_perplexity: boolean;
+  regressed: boolean;
+}

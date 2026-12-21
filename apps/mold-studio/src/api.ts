@@ -3,10 +3,16 @@ import type {
   ArchitectureSpec,
   CheckpointInfo,
   CodegenResponse,
+  CurateResponse,
+  CuratorConfig,
+  EvalReport,
   ExportArtifact,
   GenerationResult,
   MetaVerifyResponse,
+  PostTrainResult,
   PresetSummary,
+  PretrainedImportResult,
+  RegressionComparison,
   TokenizeInspection,
   TokenizerManifest,
   TrainJobStatus,
@@ -146,6 +152,53 @@ export const api = {
     format: "safetensors" | "gguf_f16" | "gguf_f32";
   }) =>
     requestJson<ExportArtifact>("/api/export", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  curate: (payload: { documents: string[]; config: Partial<CuratorConfig> }) =>
+    requestJson<CurateResponse>("/api/curate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  importHf: (payload: { source: string; name?: string | null }) =>
+    requestJson<PretrainedImportResult>("/api/import-hf", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  posttrainRun: (payload: {
+    checkpoint_dir: string;
+    method: "sft" | "dpo" | "grpo";
+    max_steps: number;
+    lr: number;
+    lora_rank: number;
+    lora_alpha: number;
+    beta: number;
+    group_size: number;
+    device: "auto" | "cuda" | "mps" | "cpu";
+  }) =>
+    requestJson<PostTrainResult>("/api/posttrain/run", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  evalRun: (payload: {
+    checkpoint_dir: string;
+    device: "auto" | "cuda" | "mps" | "cpu";
+  }) =>
+    requestJson<EvalReport>("/api/eval/run", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  evalCompare: (payload: {
+    base_checkpoint: string;
+    candidate_checkpoint: string;
+    device: "auto" | "cuda" | "mps" | "cpu";
+  }) =>
+    requestJson<RegressionComparison>("/api/eval/compare", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { ActivityRail, type WorkspaceTab } from "./components/ActivityRail";
 import { ArchitectureCanvas } from "./components/ArchitectureCanvas";
 import { CodeView } from "./components/CodeView";
+import { DataCuratorView } from "./components/DataCuratorView";
+import { EvalSuiteView } from "./components/EvalSuiteView";
 import { InspectorPanel } from "./components/InspectorPanel";
 import { JsonSpecView } from "./components/JsonSpecView";
 import { PlaygroundView } from "./components/PlaygroundView";
+import { PostTrainView } from "./components/PostTrainView";
 import { TelemetryDashboard } from "./components/TelemetryDashboard";
 import { TokenizerLabView } from "./components/TokenizerLabView";
-import { TopBar, type CenterTab } from "./components/TopBar";
+import { TopBar } from "./components/TopBar";
 import { TrainWorkbenchView } from "./components/TrainWorkbenchView";
 import type {
   AnalysisReport,
@@ -45,8 +49,12 @@ export function App() {
   const [codegen, setCodegen] = useState<CodegenResponse | null>(null);
   const [metaResult, setMetaResult] = useState<MetaVerifyResponse | null>(null);
 
-  const [activeTab, setActiveTab] = useState<CenterTab>("composer");
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("composer");
   const [playgroundCkpt, setPlaygroundCkpt] = useState<string | null>(null);
+  const [evalComparePair, setEvalComparePair] = useState<{
+    base: string;
+    candidate: string;
+  } | null>(null);
   const [selected, setSelected] = useState<SelectionTarget>({
     kind: "block",
     stageIdx: 0,
@@ -247,7 +255,6 @@ export function App() {
         presets={presets}
         onLoadPreset={handleLoadPreset}
         activeTab={activeTab}
-        onTabChange={setActiveTab}
         report={report}
         analyzing={analyzing}
         archFile={archFile}
@@ -261,59 +268,77 @@ export function App() {
         onVerifyMeta={handleVerifyMeta}
       />
 
-      {activeTab === "composer" || activeTab === "code" || activeTab === "json" ? (
-        <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-          <InspectorPanel
-            spec={spec}
-            selected={selected}
-            onChange={handleSpecChange}
-            onSelect={setSelected}
-          />
+      <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+        <ActivityRail activeTab={activeTab} onTabChange={setActiveTab} />
 
-          <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
-            {activeTab === "composer" && (
-              <ArchitectureCanvas
-                spec={spec}
-                selectedTarget={selected}
-                onSelect={setSelected}
-                onAddStage={handleAddStage}
-                onAddBlock={handleAddBlock}
-              />
-            )}
-            {activeTab === "code" && (
-              <CodeView
-                codegen={codegen}
-                loading={loadingCodegen}
-                torchAvailable={torchAvailable}
-                verifyingMeta={verifyingMeta}
-                metaResult={metaResult}
-                onVerifyMeta={handleVerifyMeta}
-                modelName={spec.name}
-              />
-            )}
-            {activeTab === "json" && <JsonSpecView spec={spec} onApply={handleSpecChange} />}
-          </main>
-
-          <TelemetryDashboard report={report} sim={sim} onSimChange={setSim} />
-        </div>
-      ) : (
-        <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-          {activeTab === "tokenizer" && <TokenizerLabView />}
-          {activeTab === "train" && (
-            <TrainWorkbenchView
+        {activeTab === "composer" || activeTab === "code" || activeTab === "json" ? (
+          <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+            <InspectorPanel
               spec={spec}
-              mlxAvailable={mlxAvailable}
-              onOpenPlayground={(ckptDir) => {
-                setPlaygroundCkpt(ckptDir);
-                setActiveTab("playground");
-              }}
+              selected={selected}
+              onChange={handleSpecChange}
+              onSelect={setSelected}
             />
-          )}
-          {activeTab === "playground" && (
-            <PlaygroundView initialCheckpointDir={playgroundCkpt} />
-          )}
-        </div>
-      )}
+
+            <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
+              {activeTab === "composer" && (
+                <ArchitectureCanvas
+                  spec={spec}
+                  selectedTarget={selected}
+                  onSelect={setSelected}
+                  onAddStage={handleAddStage}
+                  onAddBlock={handleAddBlock}
+                />
+              )}
+              {activeTab === "code" && (
+                <CodeView
+                  codegen={codegen}
+                  loading={loadingCodegen}
+                  torchAvailable={torchAvailable}
+                  verifyingMeta={verifyingMeta}
+                  metaResult={metaResult}
+                  onVerifyMeta={handleVerifyMeta}
+                  modelName={spec.name}
+                />
+              )}
+              {activeTab === "json" && <JsonSpecView spec={spec} onApply={handleSpecChange} />}
+            </main>
+
+            <TelemetryDashboard report={report} sim={sim} onSimChange={setSim} />
+          </div>
+        ) : (
+          <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+            {activeTab === "curator" && <DataCuratorView />}
+            {activeTab === "tokenizer" && <TokenizerLabView />}
+            {activeTab === "train" && (
+              <TrainWorkbenchView
+                spec={spec}
+                mlxAvailable={mlxAvailable}
+                onOpenPlayground={(ckptDir) => {
+                  setPlaygroundCkpt(ckptDir);
+                  setActiveTab("playground");
+                }}
+              />
+            )}
+            {activeTab === "posttrain" && (
+              <PostTrainView
+                onOpenPlayground={(ckptDir) => {
+                  setPlaygroundCkpt(ckptDir);
+                  setActiveTab("playground");
+                }}
+                onCompareInEval={(base, candidate) => {
+                  setEvalComparePair({ base, candidate });
+                  setActiveTab("eval");
+                }}
+              />
+            )}
+            {activeTab === "eval" && <EvalSuiteView initialCompare={evalComparePair} />}
+            {activeTab === "playground" && (
+              <PlaygroundView initialCheckpointDir={playgroundCkpt} />
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

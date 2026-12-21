@@ -1,30 +1,22 @@
 import {
-  Activity,
   AlertTriangle,
   Boxes,
   CheckCircle2,
-  Code2,
   Cpu,
   Download,
-  FileJson,
-  Layers,
   Loader2,
   Save,
-  Scissors,
-  Terminal,
   XCircle,
 } from "lucide-react";
 import type { AnalysisReport, MetaVerifyResponse, PresetSummary } from "../types";
-
-export type CenterTab = "composer" | "code" | "json" | "tokenizer" | "train" | "playground";
+import type { WorkspaceTab } from "./ActivityRail";
 
 interface TopBarProps {
   modelName: string;
   onModelNameChange: (name: string) => void;
   presets: PresetSummary[];
   onLoadPreset: (presetName: string) => void;
-  activeTab: CenterTab;
-  onTabChange: (tab: CenterTab) => void;
+  activeTab: WorkspaceTab;
   report: AnalysisReport | null;
   analyzing: boolean;
   archFile: string | null;
@@ -38,13 +30,24 @@ interface TopBarProps {
   onVerifyMeta: () => void;
 }
 
+const TAB_TITLES: Record<WorkspaceTab, string> = {
+  composer: "Architecture Composer",
+  code: "Standalone PyTorch Codegen",
+  json: "arch.json IR Spec",
+  curator: "Data Foundry & Curator",
+  tokenizer: "Byte-Level BPE Tokenizer Lab",
+  train: "From-Scratch Pretrain Workbench",
+  posttrain: "Post-Training (LoRA · SFT · DPO · GRPO) & HF Import",
+  eval: "Automated Evaluation & Regression Suite",
+  playground: "Interactive Logprob & Entropy Playground",
+};
+
 export function TopBar({
   modelName,
   onModelNameChange,
   presets,
   onLoadPreset,
   activeTab,
-  onTabChange,
   report,
   analyzing,
   archFile,
@@ -65,7 +68,7 @@ export function TopBar({
     <header className="flex h-12 shrink-0 items-center justify-between gap-2 overflow-hidden border-b border-slate-800/90 bg-[#0e121a] px-3">
       {/* Left: Brand + Model Name + Preset */}
       <div className="flex min-w-0 items-center gap-2.5">
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <div className="flex h-7 w-7 items-center justify-center rounded-md bg-gradient-to-br from-cyan-500 to-violet-500 text-slate-950 shadow-sm shadow-cyan-500/20">
             <Boxes className="h-4 w-4 stroke-[2.2]" />
           </div>
@@ -106,7 +109,6 @@ export function TopBar({
           ))}
         </select>
 
-        {/* Live status badge */}
         <div className="flex items-center gap-1.5">
           {analyzing ? (
             <span className="flex items-center gap-1 rounded-full bg-slate-800/80 px-2 py-0.5 text-[11px] text-slate-300">
@@ -133,36 +135,10 @@ export function TopBar({
         </div>
       </div>
 
-      {/* Center: Mode Switcher */}
-      <nav className="flex shrink-0 items-center rounded-lg border border-slate-800 bg-slate-950/70 p-0.5">
-        {(
-          [
-            { id: "composer", label: "Composer", icon: Layers },
-            { id: "code", label: "PyTorch", icon: Code2 },
-            { id: "json", label: "JSON", icon: FileJson },
-            { id: "tokenizer", label: "Tokenizer", icon: Scissors },
-            { id: "train", label: "Train", icon: Activity },
-            { id: "playground", label: "Playground", icon: Terminal },
-          ] as const
-        ).map(({ id, label, icon: Icon }) => {
-          const active = activeTab === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => onTabChange(id)}
-              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
-                active
-                  ? "bg-slate-800 text-cyan-300 shadow-sm"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {label}
-            </button>
-          );
-        })}
-      </nav>
+      {/* Center: Active Workspace Breadcrumb */}
+      <div className="hidden truncate font-mono text-xs text-slate-400 lg:block">
+        {TAB_TITLES[activeTab]}
+      </div>
 
       {/* Right: Actions */}
       <div className="flex shrink-0 items-center gap-1.5">
