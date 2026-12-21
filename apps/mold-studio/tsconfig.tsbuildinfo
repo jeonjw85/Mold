@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/api.ts","./src/format.ts","./src/main.tsx","./src/types.ts","./src/components/architecturecanvas.tsx","./src/components/codeview.tsx","./src/components/inspectorpanel.tsx","./src/components/jsonspecview.tsx","./src/components/telemetrydashboard.tsx","./src/components/topbar.tsx"],"version":"5.9.3"}

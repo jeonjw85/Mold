@@ -1,0 +1,278 @@
+export type NormType = "rms_norm" | "layer_norm";
+export type PosEncodingType = "rope" | "learned_abs" | "alibi" | "none";
+export type ResidualScaling = "none" | "gpt2" | "mup";
+export type ActivationType = "swiglu" | "geglu" | "gelu" | "relu" | "silu";
+
+export interface NormConfig {
+  type: NormType;
+  eps: number;
+  bias: boolean;
+}
+
+export interface PosEncodingConfig {
+  type: PosEncodingType;
+  rope_theta: number;
+  yarn_scale: number;
+}
+
+export interface InitConfig {
+  std: number;
+  residual_scaling: ResidualScaling;
+}
+
+export interface AttentionMixer {
+  type: "attention";
+  n_heads: number;
+  n_kv_heads: number;
+  head_dim: number | null;
+  bias: boolean;
+  qk_norm: boolean;
+  sliding_window: number | null;
+  dropout: number;
+}
+
+export interface MlaMixer {
+  type: "mla";
+  n_heads: number;
+  kv_lora_rank: number;
+  q_lora_rank: number | null;
+  qk_nope_head_dim: number;
+  qk_rope_head_dim: number;
+  v_head_dim: number;
+  bias: boolean;
+  dropout: number;
+}
+
+export interface SsmMixer {
+  type: "ssm";
+  expand: number;
+  d_state: number;
+  d_conv: number;
+  dt_rank: number | null;
+  bias: boolean;
+}
+
+export type MixerSpec = AttentionMixer | MlaMixer | SsmMixer;
+
+export interface DenseFfn {
+  type: "dense";
+  activation: ActivationType;
+  intermediate_size: number;
+  bias: boolean;
+}
+
+export interface MoEFfn {
+  type: "moe";
+  activation: ActivationType;
+  intermediate_size: number;
+  num_experts: number;
+  top_k: number;
+  num_shared_experts: number;
+  shared_intermediate_size: number | null;
+  router_aux_loss_coef: number;
+  bias: boolean;
+}
+
+export type FfnSpec = DenseFfn | MoEFfn;
+
+export interface BlockSpec {
+  name: string;
+  norm_position: "pre" | "post";
+  norm: NormConfig;
+  mixer: MixerSpec;
+  ffn: FfnSpec;
+}
+
+export interface BlockStage {
+  name: string;
+  repeat: number;
+  blocks: BlockSpec[];
+}
+
+export interface ArchitectureSpec {
+  schema_version: string;
+  name: string;
+  description: string;
+  vocab_size: number;
+  max_seq_len: number;
+  d_model: number;
+  tie_word_embeddings: boolean;
+  emb_dropout: number;
+  pos_encoding: PosEncodingConfig;
+  final_norm: NormConfig;
+  init: InitConfig;
+  stages: BlockStage[];
+}
+
+export interface ParallelismConfig {
+  dp: number;
+  tp: number;
+  zero_stage: 0 | 1 | 2 | 3;
+}
+
+export interface TrainingSimConfig {
+  precision: "fp32" | "bf16" | "fp16";
+  optimizer: "adamw" | "adamw_8bit" | "sgd";
+  micro_batch_size: number;
+  seq_len: number | null;
+  grad_accum_steps: number;
+  activation_checkpointing: "none" | "selective" | "full";
+  flash_attention: boolean;
+  parallelism: ParallelismConfig;
+  total_tokens: number | null;
+  mfu: number;
+  hardware_ids: string[] | null;
+}
+
+export interface LintDiagnostic {
+  severity: "error" | "warning" | "info";
+  code: string;
+  location: string;
+  message: string;
+  suggestion: string | null;
+}
+
+export interface ParameterBreakdown {
+  token_embedding: number;
+  pos_embedding: number;
+  attention: number;
+  mla: number;
+  ssm: number;
+  ffn_dense: number;
+  ffn_moe_router: number;
+  ffn_moe_routed_total: number;
+  ffn_moe_routed_active: number;
+  ffn_moe_shared: number;
+  norms: number;
+  lm_head: number;
+  tied_embeddings: boolean;
+  total_params: number;
+  active_params: number;
+  non_embedding_params: number;
+  active_non_embedding_params: number;
+}
+
+export interface FlopsBreakdown {
+  seq_len: number;
+  linear_fwd_flops_per_token: number;
+  attention_quad_fwd_flops_per_token: number;
+  ssm_scan_fwd_flops_per_token: number;
+  lm_head_fwd_flops_per_token: number;
+  total_fwd_flops_per_token: number;
+  total_train_flops_per_token: number;
+  naive_6n_flops_per_token: number;
+  exact_to_6n_ratio: number;
+}
+
+export interface MemoryBreakdown {
+  weights_bytes: number;
+  gradients_bytes: number;
+  optimizer_bytes: number;
+  activations_bytes: number;
+  logits_buffer_bytes: number;
+  runtime_overhead_bytes: number;
+  total_training_bytes: number;
+  kv_cache_bytes_per_token: number;
+  kv_cache_bytes_at_seq_len: number;
+  ssm_state_bytes: number;
+  inference_weights_bytes: number;
+  total_inference_bytes_at_seq_len: number;
+}
+
+export interface ScalingEstimate {
+  chinchilla_optimal_tokens: number;
+  overtrained_100x_tokens: number;
+  configured_tokens: number;
+  tokens_per_active_param: number;
+  total_training_flops: number;
+}
+
+export interface HardwareProfile {
+  id: string;
+  name: string;
+  vendor: "apple" | "nvidia";
+  memory_gb: number;
+  usable_memory_gb: number;
+  bf16_tflops: number;
+  fp32_tflops: number;
+  memory_bandwidth_gbps: number;
+  hourly_cloud_usd: number | null;
+}
+
+export interface HardwareFit {
+  profile: HardwareProfile;
+  num_devices: number;
+  fits_training: boolean;
+  fits_inference: boolean;
+  training_vram_pct: number;
+  inference_vram_pct: number;
+  estimated_tokens_per_sec: number;
+  estimated_train_hours: number;
+  estimated_cloud_cost_usd: number | null;
+}
+
+export interface ContextSweepPoint {
+  seq_len: number;
+  kv_cache_bytes: number;
+  ssm_state_bytes: number;
+  total_inference_bytes: number;
+  total_training_bytes: number;
+  attention_quad_share_pct: number;
+  exact_to_6n_ratio: number;
+}
+
+export interface AnalysisReport {
+  architecture_name: string;
+  total_layers: number;
+  sim_config: TrainingSimConfig;
+  diagnostics: LintDiagnostic[];
+  parameters: ParameterBreakdown;
+  flops: FlopsBreakdown;
+  memory: MemoryBreakdown;
+  scaling: ScalingEstimate;
+  hardware_fits: HardwareFit[];
+  context_sweep: ContextSweepPoint[];
+}
+
+export interface PresetSummary {
+  name: string;
+  description: string;
+  total_layers: number;
+  d_model: number;
+  vocab_size: number;
+  max_seq_len: number;
+  total_params: number;
+  active_params: number;
+  kv_cache_bytes_per_token: number;
+}
+
+export interface WorkspaceResponse {
+  spec: ArchitectureSpec;
+  arch_file: string | null;
+}
+
+export interface CodegenResponse {
+  valid: boolean;
+  diagnostics: LintDiagnostic[];
+  config_json: string | null;
+  model_py: string | null;
+  verify_py: string | null;
+}
+
+export interface MetaVerifyResponse {
+  available: boolean;
+  verified: boolean;
+  expected_params: number | null;
+  actual_params: number | null;
+  logits_shape: number[] | null;
+  elapsed_ms: number | null;
+  error: string | null;
+}
+
+export type SelectionTarget =
+  | { kind: "global" }
+  | { kind: "embedding" }
+  | { kind: "stage"; stageIdx: number }
+  | { kind: "block"; stageIdx: number; blockIdx: number }
+  | { kind: "final_norm" }
+  | { kind: "lm_head" };
